@@ -1,30 +1,32 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
 import 'package:pandacrumbs_mobile/main.dart';
 
+import 'recipe_screen_test.dart' show RecipeServer;
+
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
-
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
-
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  testWidgets('team navigation and profile reach the connected recipe module', (
+    tester,
+  ) async {
+    final api = RecipeServer();
+    await tester.pumpWidget(MyApp(api: api));
+    await tester.pumpAndSettle();
+    for (final label in [
+      'Pantry',
+      'Recipe',
+      'Waste Audit',
+      'Community',
+      'Habit',
+    ]) {
+      expect(find.text(label), findsOneWidget);
+    }
+    await tester.tap(find.text('Recipe'));
+    await tester.pumpAndSettle();
+    expect(find.text('Leftover Recipe'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.person_outline_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Akun PandaCrumbs'), findsOneWidget);
+    expect(find.text('Keluar'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
