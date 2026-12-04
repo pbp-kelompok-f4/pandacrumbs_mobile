@@ -1,117 +1,252 @@
 import 'package:flutter/material.dart';
 
+import '../models/recipe.dart';
+import '../services/recipe_api.dart';
 import '../theme/panda_theme.dart';
 import '../widgets/panda_chrome.dart';
+import '../widgets/recipe_image.dart';
+import 'account_screen.dart';
+import 'recipe_detail_screen.dart';
+import 'recipe_form_screen.dart';
 
-class RecipeScreen extends StatelessWidget {
-  const RecipeScreen({super.key});
+class RecipeScreen extends StatefulWidget {
+  const RecipeScreen({super.key, required this.api});
+  final RecipeApi api;
+  @override
+  State<RecipeScreen> createState() => _RecipeScreenState();
+}
+
+class _RecipeScreenState extends State<RecipeScreen> {
+  final _search = TextEditingController(),
+      _ingredients = TextEditingController();
+  String _tab = 'all';
+  bool _quick = false, _loading = true;
+  late bool _loggedIn;
+  String? _username, _error;
+  List<Recipe> _recipes = [];
+  int _loadVersion = 0;
 
   @override
-  Widget build(BuildContext context) {
-    return PandaPageBackdrop(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.only(bottom: 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const PandaPageHeading(title: 'Leftover Recipe', bottomSpacing: 19),
-            _RecipeCard(
-              category: 'SAYURAN',
-              title: 'Nasi goreng telur',
-              ingredients: 'jamur · bawang putih · minyak · bawang merah',
-              author: 'Oleh DapurPanda',
-              art: const _EggPlateArtwork(),
-              onOpen: () => _showRecipeDetails(context, 'Nasi goreng telur'),
-            ),
-            _RecipeCard(
-              category: 'CAMILAN',
-              title: 'Puding roti tawar',
-              ingredients: 'roti tawar · susu · telur · gula',
-              author: 'Oleh DapurPanda',
-              art: const _BowlArtwork(),
-              onOpen: () => _showRecipeDetails(context, 'Puding roti tawar'),
-            ),
-          ],
-        ),
-      ),
-    );
+  void initState() {
+    super.initState();
+    _loggedIn = widget.api.loggedIn;
+    _username = widget.api.username;
+    widget.api.addListener(_sessionChanged);
+    _load();
   }
 
-  void _showRecipeDetails(BuildContext context, String title) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: PandaColors.paper,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-      ),
-      builder: (context) => SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(22, 12, 22, 28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 42,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFD9D5CA),
-                    borderRadius: BorderRadius.circular(5),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 18),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(18),
-                child: Image.asset(
-                  'assets/images/nasi_goreng.png',
-                  height: 180,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
-                ),
-              ),
-              const SizedBox(height: 17),
-              Text(
-                title,
-                style: const TextStyle(
-                  fontFamily: 'Gloock',
-                  fontSize: 25,
-                  color: PandaColors.ink,
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Gunakan bahan yang tersedia di pantry untuk membuat hidangan sederhana dan mengurangi sisa makanan.',
-                style: TextStyle(
-                  fontSize: 14,
-                  height: 1.5,
-                  color: PandaColors.muted,
-                ),
-              ),
-              const SizedBox(height: 15),
-              const Row(
-                children: [
-                  Icon(
-                    Icons.schedule_rounded,
-                    size: 18,
-                    color: PandaColors.olive,
-                  ),
-                  SizedBox(width: 7),
-                  Text(
-                    '15 menit',
-                    style: TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
+  void _sessionChanged() {
+    if (!mounted ||
+        (_loggedIn == widget.api.loggedIn && _username == widget.api.username)) {
+      return;
+    }
+    _loggedIn = widget.api.loggedIn;
+    _username = widget.api.username;
+    if (!_loggedIn) _tab = 'all';
+    _load();
+  }
+
+  @override
+  void dispose() {
+    widget.api.removeListener(_sessionChanged);
+    _search.dispose();
+    _ingredients.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final version = ++_loadVersion;
+    setState(() {
+      _loading = true;
+      _error = null;
+      _recipes = [];
+    });
+    try {
+      final recipes = await widget.api.recipes(
+        tab: _tab,
+        query: _search.text.trim(),
+        ingredients: _ingredients.text
+            .split(',')
+            .map((s) => s.trim())
+            .where((s) => s.isNotEmpty)
+            .take(12)
+            .toList(),
+        quick: _quick,
+      );
+      if (mounted && version == _loadVersion) {
+        setState(() => _recipes = recipes);
+      }
+    } catch (e) {
+      if (mounted && version == _loadVersion) {
+        setState(() => _error = e.toString());
+      }
+    } finally {
+      if (mounted && version == _loadVersion) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _selectTab(String tab) async {
+    if (tab != 'all' && !await ensureRecipeLogin(context, widget.api)) return;
+    if (!mounted) return;
+    setState(() => _tab = tab);
+    await _load();
+  }
+
+  Future<void> _create() async {
+    if (!await ensureRecipeLogin(context, widget.api) || !mounted) return;
+    final result = await Navigator.push<Recipe>(
+      context,
+      MaterialPageRoute(builder: (_) => RecipeFormScreen(api: widget.api)),
+    );
+    if (result != null && mounted) {
+      _search.clear();
+      _ingredients.clear();
+      _quick = false;
+      _tab = 'mine';
+      await _load();
+    }
+  }
+
+  Future<void> _open(Recipe recipe) async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => RecipeDetailScreen(api: widget.api, id: recipe.id),
       ),
     );
+    if (mounted) await _load();
   }
+
+  @override
+  Widget build(BuildContext context) => PandaPageBackdrop(
+    child: RefreshIndicator(
+      onRefresh: _load,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: 24),
+        children: [
+          const PandaPageHeading(
+            title: 'Leftover Recipe',
+            subtitle: 'Olah bahan yang ada. Bagikan resep, kurangi sisa.',
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                FilledButton.icon(
+                  onPressed: _create,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Tambah resep'),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  key: const Key('recipe-search'),
+                  controller: _search,
+                  maxLength: 120,
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: (_) => _load(),
+                  decoration: const InputDecoration(
+                    labelText: 'Cari judul atau bahan',
+                    prefixIcon: Icon(Icons.search),
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _ingredients,
+                  maxLength: 480,
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: (_) => _load(),
+                  decoration: const InputDecoration(
+                    labelText: 'Bahan tersedia (pisahkan koma)',
+                    helperText: 'Semua bahan harus cocok, maksimal 12 bahan.',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    FilterChip(
+                      label: const Text('Di bawah 30 menit'),
+                      selected: _quick,
+                      onSelected: (value) {
+                        setState(() => _quick = value);
+                        _load();
+                      },
+                    ),
+                    OutlinedButton(onPressed: _load, child: const Text('Cari')),
+                    TextButton(
+                      onPressed: () {
+                        _search.clear();
+                        _ingredients.clear();
+                        _quick = false;
+                        _load();
+                      },
+                      child: const Text('Reset'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final entry in {
+                      'all': 'Semua',
+                      'mine': 'Resep saya',
+                      'saved': 'Tersimpan',
+                    }.entries)
+                      ChoiceChip(
+                        label: Text(entry.value),
+                        selected: _tab == entry.key,
+                        onSelected: (_) => _selectTab(entry.key),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                if (_loading)
+                  const Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else if (_error != null)
+                  Column(
+                    children: [
+                      Text(_error!),
+                      const SizedBox(height: 12),
+                      FilledButton(
+                        onPressed: _load,
+                        child: const Text('Coba lagi'),
+                      ),
+                    ],
+                  )
+                else if (_recipes.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text(
+                      'Belum ada resep yang cocok.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (!_loading && _error == null)
+            for (final recipe in _recipes)
+              _RecipeCard(
+                category: '${recipe.portions} PORSI',
+                title: recipe.title,
+                ingredients: recipe.ingredientLines.join(' · '),
+                author: 'Oleh ${recipe.authorName}',
+                minutes: recipe.minutes,
+                art: RecipeImage(url: recipe.imageUrl),
+                onOpen: () => _open(recipe),
+              ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _RecipeCard extends StatelessWidget {
@@ -122,8 +257,10 @@ class _RecipeCard extends StatelessWidget {
     required this.author,
     required this.art,
     required this.onOpen,
+    required this.minutes,
   });
 
+  final int minutes;
   final String category;
   final String title;
   final String ingredients;
@@ -175,8 +312,8 @@ class _RecipeCard extends StatelessWidget {
                         ),
                       ],
                     ),
-                    child: const Text(
-                      '15 menit',
+                    child: Text(
+                      '$minutes menit',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
@@ -282,125 +419,6 @@ class _RecipeCard extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _EggPlateArtwork extends StatelessWidget {
-  const _EggPlateArtwork();
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: SizedBox(
-        width: 78,
-        height: 48,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Container(
-              width: 76,
-              height: 30,
-              decoration: BoxDecoration(
-                color: const Color(0xFFD0D9EA),
-                borderRadius: BorderRadius.circular(50),
-              ),
-            ),
-            Container(
-              width: 60,
-              height: 23,
-              decoration: BoxDecoration(
-                color: const Color(0xFFF9F6EE),
-                borderRadius: BorderRadius.circular(50),
-              ),
-            ),
-            Container(
-              width: 31,
-              height: 25,
-              decoration: BoxDecoration(
-                color: const Color(0xFFE8A63B),
-                borderRadius: BorderRadius.circular(50),
-              ),
-            ),
-            Container(
-              width: 15,
-              height: 15,
-              decoration: const BoxDecoration(
-                color: Color(0xFFFFFDF4),
-                shape: BoxShape.circle,
-              ),
-            ),
-            Container(
-              width: 7,
-              height: 7,
-              decoration: const BoxDecoration(
-                color: Color(0xFFE8A63B),
-                shape: BoxShape.circle,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _BowlArtwork extends StatelessWidget {
-  const _BowlArtwork();
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Container(
-        width: 62,
-        height: 42,
-        decoration: BoxDecoration(
-          color: const Color(0xFF394256),
-          borderRadius: const BorderRadius.vertical(
-            bottom: Radius.circular(35),
-          ),
-          border: Border.all(color: const Color(0xFF89917A), width: 3),
-        ),
-        child: const Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Positioned(
-              left: 13,
-              top: -10,
-              child: _TinyIngredient(color: Color(0xFFE19A50)),
-            ),
-            Positioned(
-              left: 27,
-              top: -13,
-              child: _TinyIngredient(color: Color(0xFF81965F)),
-            ),
-            Positioned(
-              left: 38,
-              top: -7,
-              child: _TinyIngredient(color: Color(0xFFE6C978)),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _TinyIngredient extends StatelessWidget {
-  const _TinyIngredient({required this.color});
-
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 11,
-      height: 11,
-      decoration: BoxDecoration(
-        color: color,
-        border: Border.all(color: const Color(0xFFFAF6EE), width: 1),
-        borderRadius: BorderRadius.circular(3),
       ),
     );
   }

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'screens/community_screen.dart';
+import 'screens/account_screen.dart';
+import 'services/recipe_api.dart';
 import 'screens/habit_screen.dart';
 import 'screens/pantry_screen.dart';
 import 'screens/recipe_screen.dart';
@@ -13,7 +15,8 @@ void main() {
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  const MyApp({super.key, this.api});
+  final RecipeApi? api;
 
   @override
   Widget build(BuildContext context) {
@@ -21,13 +24,14 @@ class MyApp extends StatelessWidget {
       title: 'PandaCrumbs',
       debugShowCheckedModeBanner: false,
       theme: buildPandaTheme(),
-      home: const CheckpointHome(),
+      home: CheckpointHome(api: api),
     );
   }
 }
 
 class CheckpointHome extends StatefulWidget {
-  const CheckpointHome({super.key});
+  const CheckpointHome({super.key, this.api});
+  final RecipeApi? api;
 
   @override
   State<CheckpointHome> createState() => _CheckpointHomeState();
@@ -35,6 +39,27 @@ class CheckpointHome extends StatefulWidget {
 
 class _CheckpointHomeState extends State<CheckpointHome> {
   int _selectedIndex = 0;
+  late final RecipeApi _api;
+
+  @override
+  void initState() {
+    super.initState();
+    _api = widget.api ?? RecipeApi();
+    _api.initialize().catchError((Object error) {
+      if (mounted) {
+        showPandaMessage(
+          context,
+          'Sesi belum dapat dipulihkan. Silakan masuk kembali.',
+        );
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    if (widget.api == null) _api.dispose();
+    super.dispose();
+  }
 
   void _selectTab(int index) => setState(() => _selectedIndex = index);
 
@@ -44,16 +69,16 @@ class _CheckpointHomeState extends State<CheckpointHome> {
       appBar: _selectedIndex == 2
           ? null
           : PandaAppBar(
-              onProfileTap: () => showPandaMessage(
+              onProfileTap: () => Navigator.push<void>(
                 context,
-                'Fitur akun PandaCrumbs akan segera hadir.',
+                MaterialPageRoute(builder: (_) => AccountScreen(api: _api)),
               ),
             ),
       body: IndexedStack(
         index: _selectedIndex,
         children: [
           const PantryScreen(),
-          const RecipeScreen(),
+          RecipeScreen(api: _api),
           WasteAuditScreen(onNavigate: _selectTab),
           const CommunityScreen(),
           const HabitScreen(),

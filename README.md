@@ -114,8 +114,9 @@ Aplikasi mobile **PandaCrumbs** (`pandacrumbs_mobile`) berkomunikasi secara asin
 | **Autentikasi** | `/auth/logout/` | `POST` | Login | Menghapus sesi login pengguna |
 | **Smart Pantry (Gathfaan)** | `/pantry/api/`, `/pantry/api/<id>/` | `GET` | Login | Mengambil daftar & detail item stok pantry pribadi |
 | **Smart Pantry (Gathfaan)** | `/api/pantry/`, `/api/pantry/<id>/` | `GET`, `POST`, `PUT`, `DELETE` | Login | Endpoint ViewSet CRUD stok pantry pribadi |
-| **Leftover Recipe (Adzka)** | `/recipes/api/`, `/recipes/api/<id>/` | `GET` | Publik | Mengambil daftar & detail resep komunitas |
-| **Leftover Recipe (Adzka)** | `/api/recipes/`, `/api/recipes/<id>/` | `GET`, `POST`, `PUT`, `DELETE` | Publik / Login | Endpoint ViewSet CRUD resep komunitas | 
+| **Leftover Recipe (Adzka)** | `/recipes/api/` | `GET`, `POST` | Publik (`GET`); login untuk membuat dan tab mine/saved | Daftar/filter dan membuat resep |
+| **Leftover Recipe (Adzka)** | `/recipes/api/<id>/` | `GET`, `PUT`, `PATCH`, `DELETE` | Publik (`GET`); pemilik untuk perubahan | Detail, ubah, hapus resep sendiri |
+| **Leftover Recipe (Adzka)** | `/recipes/api/<id>/bookmark/` | `POST` | Login | Simpan/hapus bookmark pribadi |
 | **Food Waste Audit (Fayiz)** | `/waste-audit/api/` | `GET`, `POST` | Login | Mengambil riwayat & menambah catatan makanan terbuang |
 | **Food Waste Audit (Fayiz)** | `/waste-audit/api/<id>/` | `GET`, `PUT`, `PATCH`, `DELETE` | Login | Melihat detail, mengubah, atau menghapus catatan pribadi |
 | **Food Waste Audit (Fayiz)** | `/waste-audit/api/summary/` | `GET` | Login | Mengambil ringkasan total catatan & estimasi kerugian |
@@ -159,3 +160,19 @@ pengguna guest yang tidak login ke aplikasinya
 
 Login biasa tetap tersedia. Login SSO UI merupakan opsi tambahan; konfigurasi,
 pemetaan akun, serta batasan endpoint dijelaskan pada [SSO UI](docs/SSO-UI.md).
+
+## Leftover Recipe — implementasi Flutter
+
+Modul Adzka menyediakan daftar/detail resep dari DRF, pencarian dan filter bahan,
+filter waktu memasak, tambah resep, ubah/hapus resep milik sendiri, serta bookmark
+pribadi. Login menggunakan akun website PandaCrumbs. Referensi produk Open Food
+Facts dapat dipilih melalui formulir; takaran tetap diisi pengguna.
+
+Alur data: widget Flutter → permintaan HTTP asinkron dengan cookie sesi → endpoint
+Django REST Framework → validasi serializer dan izin pemilik → database Django/PWS
+→ respons JSON → model Dart `Recipe` → tampilan aplikasi. Perubahan pada mobile
+dan website menggunakan data yang sama. Deploy backend pendamping terlebih dahulu.
+
+Panduan endpoint, pengujian, dan batasan rilis: [Leftover Recipe](docs/LEFTOVER-RECIPE.md).
+
+Desain kelompok: [PandaCrumbs Design di Figma](https://www.figma.com/design/2iKWKXaQK0sTRMc11aJH2J/PandaCrumbs-Design?node-id=0-1).
