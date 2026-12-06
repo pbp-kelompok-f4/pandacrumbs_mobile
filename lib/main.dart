@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'screens/community_screen.dart';
 import 'screens/account_screen.dart';
 import 'services/recipe_api.dart';
-import 'screens/habit_screen.dart';
+import 'features/habit_challenge/habit_screen.dart';
 import 'screens/pantry_screen.dart';
 import 'screens/recipe_screen.dart';
 import 'screens/waste_audit_screen.dart';
