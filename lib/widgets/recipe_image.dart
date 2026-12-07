@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../theme/panda_theme.dart';
-
 class RecipeImage extends StatelessWidget {
   const RecipeImage({super.key, required this.url, this.height = 178});
   final String url;
@@ -9,12 +7,13 @@ class RecipeImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final placeholder = ColoredBox(
-      color: PandaColors.sagePale,
+      color: const Color(0xFFEDF1E4),
       child: Center(
-        child: Icon(
-          Icons.restaurant_rounded,
-          size: 54,
-          color: PandaColors.olive,
+        child: Image.asset(
+          'assets/images/recipe_placeholder.png',
+          width: 96,
+          height: 144,
+          excludeFromSemantics: true,
         ),
       ),
     );

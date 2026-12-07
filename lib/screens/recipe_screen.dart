@@ -20,7 +20,7 @@ class _RecipeScreenState extends State<RecipeScreen> {
   final _search = TextEditingController(),
       _ingredients = TextEditingController();
   String _tab = 'all';
-  bool _quick = false, _loading = true;
+  bool _quick = false, _loading = true, _showFilters = false;
   late bool _loggedIn;
   String? _username, _error;
   List<Recipe> _recipes = [];
@@ -37,7 +37,8 @@ class _RecipeScreenState extends State<RecipeScreen> {
 
   void _sessionChanged() {
     if (!mounted ||
-        (_loggedIn == widget.api.loggedIn && _username == widget.api.username)) {
+        (_loggedIn == widget.api.loggedIn &&
+            _username == widget.api.username)) {
       return;
     }
     _loggedIn = widget.api.loggedIn;
@@ -125,86 +126,109 @@ class _RecipeScreenState extends State<RecipeScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.only(bottom: 24),
         children: [
-          const PandaPageHeading(
-            title: 'Leftover Recipe',
-            subtitle: 'Olah bahan yang ada. Bagikan resep, kurangi sisa.',
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 18, 12, 20),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Leftover Recipe',
+                    style: TextStyle(
+                      fontFamily: 'Gloock',
+                      fontSize: 30,
+                      color: Color(0xFF302B24),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Cari dan filter',
+                  isSelected: _showFilters,
+                  icon: const Icon(Icons.tune),
+                  onPressed: () => setState(() => _showFilters = !_showFilters),
+                ),
+                IconButton(
+                  tooltip: 'Tambah resep',
+                  icon: const Icon(Icons.add),
+                  onPressed: _create,
+                ),
+              ],
+            ),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                FilledButton.icon(
-                  onPressed: _create,
-                  icon: const Icon(Icons.add),
-                  label: const Text('Tambah resep'),
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  key: const Key('recipe-search'),
-                  controller: _search,
-                  maxLength: 120,
-                  textInputAction: TextInputAction.search,
-                  onSubmitted: (_) => _load(),
-                  decoration: const InputDecoration(
-                    labelText: 'Cari judul atau bahan',
-                    prefixIcon: Icon(Icons.search),
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _ingredients,
-                  maxLength: 480,
-                  textInputAction: TextInputAction.search,
-                  onSubmitted: (_) => _load(),
-                  decoration: const InputDecoration(
-                    labelText: 'Bahan tersedia (pisahkan koma)',
-                    helperText: 'Semua bahan harus cocok, maksimal 12 bahan.',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: [
-                    FilterChip(
-                      label: const Text('Di bawah 30 menit'),
-                      selected: _quick,
-                      onSelected: (value) {
-                        setState(() => _quick = value);
-                        _load();
-                      },
+                if (_showFilters) ...[
+                  TextField(
+                    key: const Key('recipe-search'),
+                    controller: _search,
+                    maxLength: 120,
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: (_) => _load(),
+                    decoration: const InputDecoration(
+                      labelText: 'Cari judul atau bahan',
+                      prefixIcon: Icon(Icons.search),
+                      border: OutlineInputBorder(),
                     ),
-                    OutlinedButton(onPressed: _load, child: const Text('Cari')),
-                    TextButton(
-                      onPressed: () {
-                        _search.clear();
-                        _ingredients.clear();
-                        _quick = false;
-                        _load();
-                      },
-                      child: const Text('Reset'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _ingredients,
+                    maxLength: 480,
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: (_) => _load(),
+                    decoration: const InputDecoration(
+                      labelText: 'Bahan tersedia (pisahkan koma)',
+                      helperText: 'Semua bahan harus cocok, maksimal 12 bahan.',
+                      border: OutlineInputBorder(),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final entry in {
-                      'all': 'Semua',
-                      'mine': 'Resep saya',
-                      'saved': 'Tersimpan',
-                    }.entries)
-                      ChoiceChip(
-                        label: Text(entry.value),
-                        selected: _tab == entry.key,
-                        onSelected: (_) => _selectTab(entry.key),
+                  ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      FilterChip(
+                        label: const Text('Di bawah 30 menit'),
+                        selected: _quick,
+                        onSelected: (value) {
+                          setState(() => _quick = value);
+                          _load();
+                        },
                       ),
-                  ],
-                ),
-                const SizedBox(height: 20),
+                      OutlinedButton(
+                        onPressed: _load,
+                        child: const Text('Cari'),
+                      ),
+                      TextButton(
+                        onPressed: () {
+                          _search.clear();
+                          _ingredients.clear();
+                          _quick = false;
+                          _load();
+                        },
+                        child: const Text('Reset'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final entry in {
+                        'all': 'Semua',
+                        'mine': 'Resep saya',
+                        'saved': 'Tersimpan',
+                      }.entries)
+                        ChoiceChip(
+                          label: Text(entry.value),
+                          selected: _tab == entry.key,
+                          onSelected: (_) => _selectTab(entry.key),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                ],
                 if (_loading)
                   const Padding(
                     padding: EdgeInsets.all(24),
@@ -222,10 +246,18 @@ class _RecipeScreenState extends State<RecipeScreen> {
                     ],
                   )
                 else if (_recipes.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(24),
+                  Padding(
+                    padding: const EdgeInsets.all(24),
                     child: Text(
-                      'Belum ada resep yang cocok.',
+                      _quick ||
+                              _search.text.trim().isNotEmpty ||
+                              _ingredients.text.trim().isNotEmpty
+                          ? 'Belum ada resep yang cocok.'
+                          : switch (_tab) {
+                              'mine' => 'Kamu belum membuat resep.',
+                              'saved' => 'Belum ada resep tersimpan.',
+                              _ => 'Belum ada resep.',
+                            },
                       textAlign: TextAlign.center,
                     ),
                   ),
@@ -271,9 +303,9 @@ class _RecipeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 18),
+      margin: const EdgeInsets.fromLTRB(16, 0, 22, 16),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(34),
         boxShadow: [
           BoxShadow(
             color: PandaColors.ink.withValues(alpha: .18),
@@ -287,7 +319,7 @@ class _RecipeCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SizedBox(
-            height: 178,
+            height: 192,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -325,10 +357,10 @@ class _RecipeCard extends StatelessWidget {
             ),
           ),
           Container(
-            padding: const EdgeInsets.fromLTRB(19, 16, 16, 14),
+            padding: const EdgeInsets.fromLTRB(20, 24, 20, 18),
             decoration: const BoxDecoration(
               gradient: LinearGradient(
-                colors: [Color(0xFFD9DFBE), Color(0xFFDF805B)],
+                colors: [Color(0xFFD7DAB8), Color(0xFFD77D59)],
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
               ),
@@ -340,7 +372,7 @@ class _RecipeCard extends StatelessWidget {
                   category,
                   style: const TextStyle(
                     color: PandaColors.olive,
-                    fontSize: 9,
+                    fontSize: 10,
                     fontWeight: FontWeight.w700,
                     letterSpacing: .4,
                   ),
@@ -350,9 +382,9 @@ class _RecipeCard extends StatelessWidget {
                   title,
                   style: const TextStyle(
                     fontFamily: 'Poppins',
-                    fontSize: 16,
+                    fontSize: 18,
                     fontWeight: FontWeight.w600,
-                    color: PandaColors.ink,
+                    color: const Color(0xFF19382C),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -371,13 +403,13 @@ class _RecipeCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: Color(0xFF74766C),
-                      fontSize: 10.5,
+                      fontSize: 12,
                       height: 1.2,
                     ),
                   ),
                 ),
                 const Padding(
-                  padding: EdgeInsets.only(top: 12, bottom: 10),
+                  padding: EdgeInsets.only(top: 24, bottom: 12),
                   child: Divider(height: 1, color: Color(0x66FFFFFF)),
                 ),
                 Row(
@@ -386,7 +418,7 @@ class _RecipeCard extends StatelessWidget {
                       child: Text(
                         author,
                         style: const TextStyle(
-                          fontSize: 10.5,
+                          fontSize: 12,
                           color: PandaColors.ink,
                         ),
                       ),
@@ -406,7 +438,7 @@ class _RecipeCard extends StatelessWidget {
                             'Lihat resep',
                             style: TextStyle(
                               color: Colors.white,
-                              fontSize: 10.5,
+                              fontSize: 12,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
