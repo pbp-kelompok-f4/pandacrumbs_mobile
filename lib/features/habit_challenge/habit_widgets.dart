@@ -91,7 +91,7 @@ class HabitPanel extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (badge != null) badge!,
+                      ?badge,
                     ],
                   ),
                 ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'cooking_screen.dart';
 import 'habit_widgets.dart';
 import 'personal_plan_screen.dart';
 
@@ -42,7 +43,14 @@ class HabitScreen extends StatelessWidget {
             backgroundColor: Colors.white,
             child: Icon(Icons.check, color: habitOlive, size: 15),
           ),
-          footer: _CompletedChallenge(),
+          footer: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _CompletedChallenge(),
+              SizedBox(height: 8),
+              CookingPreviewButton(),
+            ],
+          ),
         ),
         const SizedBox(height: 16),
         const _ChallengeCard(
