@@ -11,19 +11,18 @@ const challengeNames = {
 String isoDay(DateTime value) => value.toIso8601String().substring(0, 10);
 
 class PersonalPlanScreen extends StatefulWidget {
-  const PersonalPlanScreen({
-    super.key,
-    required this.api,
-    required this.history,
-  });
+  const PersonalPlanScreen({super.key, required this.api, this.history});
   final RecipeApi api;
-  final List<HabitRow> history;
+  final List<HabitRow>? history;
   @override
   State<PersonalPlanScreen> createState() => _PlanState();
 }
 
 class _PlanState extends State<PersonalPlanScreen> {
   late Future<List<HabitRow>> plans = widget.api.plans();
+  late final history = widget.history == null
+      ? widget.api.history()
+      : Future.value(widget.history!);
   bool deleting = false;
   void refresh() => setState(() => plans = widget.api.plans());
   Future<void> edit([HabitRow? plan]) async {
@@ -138,13 +137,28 @@ class _PlanState extends State<PersonalPlanScreen> {
               ),
           const SizedBox(height: 32),
           const Text('Langkah kecilmu', style: habitSection),
-          if (widget.history.isEmpty) const Text('Belum ada aktivitas.'),
-          for (final h in widget.history)
-            ListTile(
-              title: Text(h['kind_display']),
-              subtitle: Text('${h["food"]} · ${h["completed_on"]}'),
-              trailing: Text('+${h["points"]} poin', style: habitPoints),
-            ),
+          FutureBuilder<List<HabitRow>>(
+            future: history,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) return Text('${snapshot.error}');
+              if (!snapshot.hasData) return const LinearProgressIndicator();
+              return Column(
+                children: [
+                  if (snapshot.data!.isEmpty)
+                    const Text('Belum ada aktivitas.'),
+                  for (final h in snapshot.data!)
+                    ListTile(
+                      title: Text(h['kind_display']),
+                      subtitle: Text('${h["food"]} · ${h["completed_on"]}'),
+                      trailing: Text(
+                        '+${h["points"]} poin',
+                        style: habitPoints,
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
         ],
       ),
     ),

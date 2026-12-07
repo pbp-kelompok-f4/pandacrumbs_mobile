@@ -42,13 +42,45 @@ class _HabitState extends State<HabitScreen> {
     if (saved == true && mounted) refresh();
   }
 
+  Widget header([List<HabitRow>? history]) => Wrap(
+    alignment: WrapAlignment.spaceBetween,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    spacing: 12,
+    children: [
+      const Text('Habit Challenge', style: habitHeading),
+      FilledButton.icon(
+        icon: const Icon(Icons.event_note_outlined),
+        label: const Text('Rencana pribadi'),
+        onPressed: () async {
+          await Navigator.push<void>(
+            context,
+            MaterialPageRoute(
+              builder: (_) =>
+                  PersonalPlanScreen(api: widget.api, history: history),
+            ),
+          );
+          if (mounted) refresh();
+        },
+      ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     if (!widget.api.loggedIn)
       return HabitPage(
         children: [
           const Text('Habit Challenge', style: habitHeading),
-          const Text('Masuk untuk melihat tantangan dan stok pantry kamu.'),
+          const Card(
+            child: ListTile(
+              leading: Icon(
+                Icons.local_fire_department_rounded,
+                color: habitClay,
+              ),
+              title: Text('Streak Pao'),
+              subtitle: Text('Masuk untuk melihat jumlah hari streak kamu.'),
+            ),
+          ),
           FilledButton(
             onPressed: () => Navigator.push(
               context,
@@ -62,10 +94,21 @@ class _HabitState extends State<HabitScreen> {
       future: data,
       builder: (context, s) {
         if (s.connectionState != ConnectionState.done)
-          return const Center(child: CircularProgressIndicator());
+          return HabitPage(
+            children: [header(), const LinearProgressIndicator()],
+          );
         if (s.hasError)
           return HabitPage(
             children: [
+              header(),
+              const ListTile(
+                leading: Icon(
+                  Icons.local_fire_department_rounded,
+                  color: habitClay,
+                ),
+                title: Text('Streak Pao'),
+                subtitle: Text('Riwayat belum berhasil dimuat.'),
+              ),
               Text('${s.error}'),
               TextButton(onPressed: refresh, child: const Text('Coba lagi')),
             ],
@@ -104,34 +147,7 @@ class _HabitState extends State<HabitScreen> {
         }
         return HabitPage(
           children: [
-            Row(
-              children: [
-                const Expanded(
-                  child: Text('Habit Challenge', style: habitHeading),
-                ),
-                IconButton(
-                  tooltip: 'Muat ulang',
-                  onPressed: refresh,
-                  icon: const Icon(Icons.refresh),
-                ),
-                IconButton(
-                  tooltip: 'Rencana pribadi',
-                  icon: const Icon(Icons.event_note_outlined),
-                  onPressed: () async {
-                    await Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => PersonalPlanScreen(
-                          api: widget.api,
-                          history: history,
-                        ),
-                      ),
-                    );
-                    if (mounted) refresh();
-                  },
-                ),
-              ],
-            ),
+            header(history),
             HabitPanel(
               child: Container(
                 padding: const EdgeInsets.all(16),
@@ -148,7 +164,49 @@ class _HabitState extends State<HabitScreen> {
                           Text('$total poin total'),
                           LinearProgressIndicator(value: earned / (50 * level)),
                           Text('$earned/${50 * level} pada level ini'),
-                          HabitPill('$streak hari streak'),
+                          const SizedBox(height: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Row(
+                              children: [
+                                const ExcludeSemantics(
+                                  child: Text(
+                                    '\u{1F525}',
+                                    style: TextStyle(fontSize: 18),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '$streak hari streak',
+                                        style: const TextStyle(
+                                          color: Color(0xFFAA5736),
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                      Text(
+                                        streak > 0
+                                            ? 'Teruskan kebiasaan baikmu!'
+                                            : 'Selesaikan tantangan untuk mulai.',
+                                        style: habitDetail,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -208,13 +266,14 @@ class _HabitState extends State<HabitScreen> {
                             child: const Text('Catat makanan yang dibagikan'),
                           )
                         else ...[
-                          TextButton(
+                          FilledButton(
                             onPressed: () =>
                                 widget.onNavigate(items.isEmpty ? 0 : 1),
                             child: Text(
                               items.isEmpty ? 'Lihat pantry' : 'Lihat resep',
                             ),
                           ),
+                          const SizedBox(height: 6),
                           FilledButton(
                             onPressed: () => cook(e.key, items),
                             child: const Text(
