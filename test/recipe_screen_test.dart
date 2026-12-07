@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pandacrumbs_mobile/models/recipe.dart';
 import 'package:pandacrumbs_mobile/screens/recipe_screen.dart';
 import 'package:pandacrumbs_mobile/services/recipe_api.dart';
 import 'package:pandacrumbs_mobile/theme/panda_theme.dart';
+
+import 'package:pandacrumbs_mobile/widgets/recipe_image.dart';
 
 import 'recipe_api_test.dart' show recipeJson, MemoryCookies;
 
@@ -84,6 +87,35 @@ Future<void> openRecipes(WidgetTester tester, RecipeServer api) async {
 }
 
 void main() {
+  for (final size in [
+    const Size(320, 568),
+    const Size(390, 844),
+    const Size(768, 1024),
+  ]) {
+    testWidgets('catalog starts with a visible recipe at ${size.width}px', (
+      tester,
+    ) async {
+      await tester.runAsync(
+        () => (FontLoader(
+          'Gloock',
+        )..addFont(rootBundle.load('assets/fonts/Gloock-Regular.ttf'))).load(),
+      );
+      final api = RecipeServer();
+      await openRecipes(tester, api);
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      final image = tester.getRect(find.byType(RecipeImage));
+      expect(image.left, 16);
+      expect(image.top, size.width == 390 ? closeTo(86, 2) : lessThan(135));
+      expect(image.height, 192);
+      expect(find.text('Lihat resep').hitTestable(), findsOneWidget);
+      await tester.tap(find.byTooltip('Cari dan filter'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('recipe-search')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('live list opens actual details and bookmark updates saved tab', (
     tester,
   ) async {
@@ -102,6 +134,8 @@ void main() {
     expect(find.byTooltip('Hapus bookmark'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Cari dan filter'));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Tersimpan'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Tersimpan'));
@@ -119,6 +153,8 @@ void main() {
     api.failLoad = false;
     await tester.tap(find.text('Coba lagi'));
     await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Cari dan filter'));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('recipe-search')), 'missing');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
@@ -130,7 +166,7 @@ void main() {
   ) async {
     final api = RecipeServer();
     await openRecipes(tester, api);
-    await tester.tap(find.text('Tambah resep'));
+    await tester.tap(find.byTooltip('Tambah resep'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Simpan resep'));
     await tester.pumpAndSettle();
@@ -204,7 +240,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Hapus'));
     await tester.pumpAndSettle();
-    expect(find.text('Belum ada resep yang cocok.'), findsOneWidget);
+    expect(find.text('Belum ada resep.'), findsOneWidget);
   });
 
   testWidgets('another authors recipe has no edit or delete controls', (
@@ -225,7 +261,7 @@ void main() {
   ) async {
     final api = RecipeServer(signedIn: false);
     await openRecipes(tester, api);
-    await tester.tap(find.text('Tambah resep'));
+    await tester.tap(find.byTooltip('Tambah resep'));
     await tester.pumpAndSettle();
     expect(find.text('Akun PandaCrumbs'), findsOneWidget);
     await tester.enterText(
@@ -247,7 +283,7 @@ void main() {
   ) async {
     final api = RecipeServer();
     await openRecipes(tester, api);
-    await tester.tap(find.text('Tambah resep'));
+    await tester.tap(find.byTooltip('Tambah resep'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Cari referensi produk'));
     await tester.pumpAndSettle();

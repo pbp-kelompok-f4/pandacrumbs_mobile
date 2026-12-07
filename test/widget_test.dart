@@ -10,7 +10,8 @@ void main() {
   ) async {
     final api = RecipeServer();
     await tester.pumpWidget(MyApp(api: api));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     for (final label in [
       'Pantry',
       'Recipe',
@@ -21,10 +22,12 @@ void main() {
       expect(find.text(label), findsOneWidget);
     }
     await tester.tap(find.text('Recipe'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Leftover Recipe'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.person_outline_rounded));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Akun PandaCrumbs'), findsOneWidget);
     expect(find.text('Keluar'), findsOneWidget);
     expect(tester.takeException(), isNull);
