@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'screens/community_screen.dart';
 import 'screens/account_screen.dart';
 import 'services/recipe_api.dart';
-import 'screens/habit_screen.dart';
+import 'features/habit_challenge/habit_screen.dart';
 import 'screens/pantry_screen.dart';
 import 'screens/recipe_screen.dart';
 import 'screens/waste_audit_screen.dart';
@@ -81,7 +81,17 @@ class _CheckpointHomeState extends State<CheckpointHome> {
           RecipeScreen(api: _api),
           WasteAuditScreen(onNavigate: _selectTab),
           const CommunityScreen(),
-          const HabitScreen(),
+          if (_selectedIndex == 4)
+            ListenableBuilder(
+              listenable: _api,
+              builder: (_, _) => HabitScreen(
+                key: ValueKey((_api.loggedIn, _api.username)),
+                api: _api,
+                onNavigate: _selectTab,
+              ),
+            )
+          else
+            const SizedBox.shrink(),
         ],
       ),
       bottomNavigationBar: PandaBottomNavigation(
