@@ -160,19 +160,3 @@ pengguna guest yang tidak login ke aplikasinya
 
 Login biasa tetap tersedia. Login SSO UI merupakan opsi tambahan; konfigurasi,
 pemetaan akun, serta batasan endpoint dijelaskan pada [SSO UI](docs/SSO-UI.md).
-
-## Leftover Recipe — implementasi Flutter
-
-Modul Adzka menyediakan daftar/detail resep dari DRF, pencarian dan filter bahan,
-filter waktu memasak, tambah resep, ubah/hapus resep milik sendiri, serta bookmark
-pribadi. Login menggunakan akun website PandaCrumbs. Referensi produk Open Food
-Facts dapat dipilih melalui formulir; takaran tetap diisi pengguna.
-
-Alur data: widget Flutter → permintaan HTTP asinkron dengan cookie sesi → endpoint
-Django REST Framework → validasi serializer dan izin pemilik → database Django/PWS
-→ respons JSON → model Dart `Recipe` → tampilan aplikasi. Perubahan pada mobile
-dan website menggunakan data yang sama. Deploy backend pendamping terlebih dahulu.
-
-Panduan endpoint, pengujian, dan batasan rilis: [Leftover Recipe](docs/LEFTOVER-RECIPE.md).
-
-Desain kelompok: [PandaCrumbs Design di Figma](https://www.figma.com/design/2iKWKXaQK0sTRMc11aJH2J/PandaCrumbs-Design?node-id=0-1).
