@@ -7,6 +7,8 @@ import 'package:pbp_django_auth/pbp_django_auth.dart';
 
 import '../models/recipe.dart';
 
+part '../features/habit_challenge/habit_api.dart';
+
 class ApiException implements Exception {
   const ApiException(this.message);
   final String message;
