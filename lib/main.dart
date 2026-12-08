@@ -2,12 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:pbp_django_auth/pbp_django_auth.dart';
 import 'package:provider/provider.dart';
 
-import 'screens/community_screen.dart';
-import 'screens/profile_screen.dart';
-import 'services/recipe_api.dart';
 import 'features/habit_challenge/habit_screen.dart';
 import 'screens/account_screen.dart';
 import 'screens/community_screen.dart';
+import 'screens/profile_screen.dart';
 import 'screens/pantry_screen.dart';
 import 'screens/recipe_screen.dart';
 import 'screens/waste_audit_screen.dart';
@@ -106,16 +104,6 @@ class _CheckpointHomeState extends State<CheckpointHome> {
 
   @override
   Widget build(BuildContext context) {
-    final tabs = [
-      const PantryScreen(),
-      RecipeScreen(api: _api),
-      WasteAuditScreen(api: _api, active: _selectedIndex == 2),
-      const CommunityScreen(),
-      if (_selectedIndex == 4)
-        HabitScreen(api: _api, onNavigate: _selectTab)
-      else
-        const SizedBox.shrink(),
-    ];
     return Scaffold(
       appBar: _selectedIndex == 2
           ? null
@@ -133,7 +121,7 @@ class _CheckpointHomeState extends State<CheckpointHome> {
         children: [
           PantryScreen(api: _api),
           RecipeScreen(api: _api),
-          WasteAuditScreen(onNavigate: _selectTab),
+          WasteAuditScreen(api: _api, active: _selectedIndex == 2),
           const CommunityScreen(),
           if (_selectedIndex == 4)
             ListenableBuilder(
