@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'screens/community_screen.dart';
-import 'screens/account_screen.dart';
+import 'screens/profile_screen.dart';
 import 'services/recipe_api.dart';
 import 'features/habit_challenge/habit_screen.dart';
 import 'screens/pantry_screen.dart';
@@ -71,7 +71,10 @@ class _CheckpointHomeState extends State<CheckpointHome> {
           : PandaAppBar(
               onProfileTap: () => Navigator.push<void>(
                 context,
-                MaterialPageRoute(builder: (_) => AccountScreen(api: _api)),
+                MaterialPageRoute(
+                  builder: (_) =>
+                      ProfileScreen(api: _api, onNavigate: _selectTab),
+                ),
               ),
             ),
       body: IndexedStack(

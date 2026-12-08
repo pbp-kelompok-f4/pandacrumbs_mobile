@@ -252,17 +252,7 @@ class _HabitState extends State<HabitScreen> {
                           Text('✓ Selesai hari ini · ${done[e.key]!["food"]}')
                         else if (e.key == 'share')
                           FilledButton(
-                            onPressed: () => share(
-                              plans
-                                  .where(
-                                    (p) =>
-                                        p['kind'] == 'share' &&
-                                        '${p["starts_on"]}'.compareTo(day) <=
-                                            0 &&
-                                        '${p["ends_on"]}'.compareTo(day) >= 0,
-                                  )
-                                  .toList(),
-                            ),
+                            onPressed: () => widget.onNavigate(3),
                             child: const Text('Catat makanan yang dibagikan'),
                           )
                         else ...[
