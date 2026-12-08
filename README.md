@@ -34,6 +34,8 @@ Manajemen inventaris makanan dengan fitur tracker kadaluarsa otomatis
 - Data utama: nama makanan, jumlah stok, tanggal kadaluarsa, tanggal masuk penyimpanan, lokasi simpan, dan jenis makanan.
 - Create: Menambah bahan makanan ke dalam kulkas atau storage melalui formulir input atau menggunakan auto-complete API.
 - Read: Menampilkan daftar stok bahan makanan. Daftar stok dikelompokkan berdasarkan lokasi simpan dan status urgensi masa simpan (Aman, Hampir Basi, dan Kadaluarsa)
+- Peringatan kedaluwarsa: bahan berstatus Hampir Basi jika tanggal kedaluwarsa jatuh dalam 3 hari atau kurang; bahan dengan tanggal yang sudah lewat masuk kelompok Kedaluwarsa.
+- Filter kategori: pilihan kategori langsung menyaring daftar stok di aplikasi tanpa memuat ulang halaman.
 - Update: Memperbaharui atribut-atribut yang terdapat pada bahan makanan, seperti jumlah stok, tanggal kadaluarsa, tanggal dan waktu masuk bahan makanan.
 - Delete: Menghapus item bahan makanan dengan sekali klik “Tandai Habis Dikonsumsi”.
 - Interaktivitas AJAX:

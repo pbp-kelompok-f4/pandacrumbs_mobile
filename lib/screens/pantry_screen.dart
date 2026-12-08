@@ -23,6 +23,17 @@ class _PantryScreenState extends State<PantryScreen> {
   bool _loading = true;
   bool _wasLoggedIn = false;
   String? _error;
+  String? _categoryFilter;
+
+  List<String> get _categories =>
+      {for (final item in _items) _pantryCategory(item)}.toList()..sort();
+
+  List<Map<String, dynamic>> get _filteredItems => _items
+      .where(
+        (item) =>
+            _categoryFilter == null || _pantryCategory(item) == _categoryFilter,
+      )
+      .toList();
 
   @override
   void initState() {
@@ -51,6 +62,7 @@ class _PantryScreenState extends State<PantryScreen> {
     } else if (mounted) {
       setState(() {
         _items = [];
+        _categoryFilter = null;
         _loading = false;
         _error = null;
       });
@@ -77,6 +89,10 @@ class _PantryScreenState extends State<PantryScreen> {
       if (mounted) {
         setState(() {
           _items = items;
+          if (_categoryFilter != null &&
+              !items.any((item) => _pantryCategory(item) == _categoryFilter)) {
+            _categoryFilter = null;
+          }
           _loading = false;
         });
       }
@@ -237,6 +253,74 @@ class _PantryScreenState extends State<PantryScreen> {
     return '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
   }
 
+  List<Widget> _itemSectionSlivers(List<Map<String, dynamic>> items) {
+    final slivers = <Widget>[];
+    for (final urgency in _ExpiryUrgency.values) {
+      final urgencyItems = items
+          .where((item) => _expiryUrgency(item) == urgency)
+          .toList();
+      if (urgencyItems.isEmpty) continue;
+
+      slivers.add(
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
+            child: _ExpiryGroupHeader(
+              urgency: urgency,
+              count: urgencyItems.length,
+            ),
+          ),
+        ),
+      );
+
+      final byLocation = <String, List<Map<String, dynamic>>>{};
+      for (final item in urgencyItems) {
+        byLocation.putIfAbsent(_pantryLocation(item), () => []).add(item);
+      }
+      final locations = byLocation.keys.toList()..sort();
+      for (final location in locations) {
+        final locationItems = byLocation[location]!
+          ..sort((a, b) {
+            final aDate = _expiryDate(a);
+            final bDate = _expiryDate(b);
+            if (aDate == null) return bDate == null ? 0 : 1;
+            if (bDate == null) return -1;
+            return aDate.compareTo(bDate);
+          });
+        slivers.add(
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(22, 8, 16, 8),
+              child: _LocationGroupHeader(
+                location: location,
+                count: locationItems.length,
+              ),
+            ),
+          ),
+        );
+        slivers.add(
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            sliver: SliverList.separated(
+              itemCount: locationItems.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 10),
+              itemBuilder: (context, index) {
+                final item = locationItems[index];
+                return _PantryItemCard(
+                  item: item,
+                  onEdit: () => _openForm(item: item),
+                  onDelete: () => _delete(item),
+                );
+              },
+            ),
+          ),
+        );
+      }
+    }
+    slivers.add(const SliverToBoxAdapter(child: SizedBox(height: 84)));
+    return slivers;
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: PandaColors.paper,
@@ -263,23 +347,256 @@ class _PantryScreenState extends State<PantryScreen> {
                   bottomSpacing: 8,
                 ),
               ),
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
-                sliver: SliverList.separated(
-                  itemCount: _items.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 12),
-                  itemBuilder: (context, index) {
-                    final item = _items[index];
-                    return _PantryItemCard(
-                      item: item,
-                      onEdit: () => _openForm(item: item),
-                      onDelete: () => _delete(item),
-                    );
-                  },
+              SliverToBoxAdapter(
+                child: _CategoryFilterBar(
+                  categories: _categories,
+                  selectedCategory: _categoryFilter,
+                  onChanged: (category) =>
+                      setState(() => _categoryFilter = category),
                 ),
+              ),
+              if (_filteredItems.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: _NoCategoryResults(
+                    category: _categoryFilter!,
+                    onReset: () => setState(() => _categoryFilter = null),
+                  ),
+                )
+              else
+                ..._itemSectionSlivers(_filteredItems),
+            ],
+          ),
+  );
+}
+
+enum _ExpiryUrgency { expired, almostExpired, safe, unknown }
+
+String _pantryCategory(Map<String, dynamic> item) {
+  final value = (item['category'] ?? item['food_type'])?.toString().trim();
+  return value == null || value.isEmpty || value == 'null' ? 'Lainnya' : value;
+}
+
+String _pantryLocation(Map<String, dynamic> item) {
+  final value = (item['location'] ?? item['storage_location'])
+      ?.toString()
+      .trim();
+  return value == null || value.isEmpty || value == 'null'
+      ? 'Lokasi belum diatur'
+      : value;
+}
+
+DateTime? _expiryDate(Map<String, dynamic> item) {
+  final value = (item['expires_on'] ?? item['expiry_date'])?.toString().trim();
+  if (value == null || value.isEmpty || value == 'null') return null;
+  final parsed = DateTime.tryParse(value);
+  return parsed == null ? null : DateUtils.dateOnly(parsed.toLocal());
+}
+
+_ExpiryUrgency _expiryUrgency(Map<String, dynamic> item) {
+  final expiry = _expiryDate(item);
+  if (expiry == null) return _ExpiryUrgency.unknown;
+  final today = DateUtils.dateOnly(DateTime.now());
+  if (expiry.isBefore(today)) return _ExpiryUrgency.expired;
+  if (expiry.difference(today).inDays <= 3) {
+    return _ExpiryUrgency.almostExpired;
+  }
+  return _ExpiryUrgency.safe;
+}
+
+extension on _ExpiryUrgency {
+  String get label => switch (this) {
+    _ExpiryUrgency.expired => 'Kedaluwarsa',
+    _ExpiryUrgency.almostExpired => 'Hampir basi',
+    _ExpiryUrgency.safe => 'Aman',
+    _ExpiryUrgency.unknown => 'Tanggal tidak tersedia',
+  };
+
+  String get description => switch (this) {
+    _ExpiryUrgency.expired => 'Sudah melewati tanggal kedaluwarsa',
+    _ExpiryUrgency.almostExpired => 'Kedaluwarsa dalam 3 hari atau kurang',
+    _ExpiryUrgency.safe => 'Masa simpan masih lebih dari 3 hari',
+    _ExpiryUrgency.unknown => 'Periksa tanggal kedaluwarsa bahan ini',
+  };
+
+  Color get color => switch (this) {
+    _ExpiryUrgency.expired => const Color(0xFF9E3D2F),
+    _ExpiryUrgency.almostExpired => const Color(0xFF8B5B13),
+    _ExpiryUrgency.safe => PandaColors.oliveDark,
+    _ExpiryUrgency.unknown => PandaColors.muted,
+  };
+
+  Color get background => switch (this) {
+    _ExpiryUrgency.expired => const Color(0xFFFFE7E1),
+    _ExpiryUrgency.almostExpired => const Color(0xFFFFF0D2),
+    _ExpiryUrgency.safe => PandaColors.sagePale,
+    _ExpiryUrgency.unknown => const Color(0xFFF0EEE9),
+  };
+
+  IconData get icon => switch (this) {
+    _ExpiryUrgency.expired => Icons.error_outline_rounded,
+    _ExpiryUrgency.almostExpired => Icons.warning_amber_rounded,
+    _ExpiryUrgency.safe => Icons.check_circle_outline_rounded,
+    _ExpiryUrgency.unknown => Icons.help_outline_rounded,
+  };
+}
+
+class _CategoryFilterBar extends StatelessWidget {
+  const _CategoryFilterBar({
+    required this.categories,
+    required this.selectedCategory,
+    required this.onChanged,
+  });
+
+  final List<String> categories;
+  final String? selectedCategory;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+    child: Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: PandaColors.warmCard,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: PandaColors.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Filter kategori',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              ChoiceChip(
+                label: const Text('Semua'),
+                selected: selectedCategory == null,
+                onSelected: (_) => onChanged(null),
+              ),
+              for (final category in categories)
+                ChoiceChip(
+                  label: Text(category),
+                  selected: selectedCategory == category,
+                  onSelected: (_) => onChanged(category),
+                ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _ExpiryGroupHeader extends StatelessWidget {
+  const _ExpiryGroupHeader({required this.urgency, required this.count});
+
+  final _ExpiryUrgency urgency;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    decoration: BoxDecoration(
+      color: urgency.background,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: urgency.color.withValues(alpha: 0.22)),
+    ),
+    child: Row(
+      children: [
+        Icon(urgency.icon, color: urgency.color),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                urgency.label,
+                style: TextStyle(
+                  color: urgency.color,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Text(
+                urgency.description,
+                style: TextStyle(color: urgency.color, fontSize: 12),
               ),
             ],
           ),
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.7),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Text(
+            '$count',
+            style: TextStyle(color: urgency.color, fontWeight: FontWeight.w700),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _LocationGroupHeader extends StatelessWidget {
+  const _LocationGroupHeader({required this.location, required this.count});
+
+  final String location;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      const Icon(Icons.kitchen_outlined, size: 17, color: PandaColors.muted),
+      const SizedBox(width: 7),
+      Expanded(
+        child: Text(
+          location,
+          style: const TextStyle(
+            color: PandaColors.ink,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      Text(
+        '$count bahan',
+        style: const TextStyle(color: PandaColors.muted, fontSize: 12),
+      ),
+    ],
+  );
+}
+
+class _NoCategoryResults extends StatelessWidget {
+  const _NoCategoryResults({required this.category, required this.onReset});
+
+  final String category;
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.filter_alt_off_outlined, size: 42),
+          const SizedBox(height: 10),
+          Text('Tidak ada bahan dalam kategori $category.'),
+          TextButton(
+            onPressed: onReset,
+            child: const Text('Tampilkan semua kategori'),
+          ),
+        ],
+      ),
+    ),
   );
 }
 
@@ -468,7 +785,6 @@ class _PantryItemCard extends StatelessWidget {
             children: [
               _ItemTag(_firstValue(['category', 'food_type'])),
               _ItemTag(quantity == '—' ? quantity : '$quantity $unit'),
-              _ItemTag(_firstValue(['location', 'storage_location'])),
             ],
           ),
           const SizedBox(height: 10),
