@@ -32,6 +32,8 @@ class RecipeApi extends ChangeNotifier {
   final CookieRequest _cookies;
   final http.Client _client;
   final Uri _base;
+  final Map<String, List<Map<String, dynamic>>> _productSearchCache = {};
+  DateTime? _lastDirectProductSearch;
   static const _timeout = Duration(seconds: 30);
   late final Future<dynamic> _initialized = _cookies.init();
   int _sessionVersion = 0;
@@ -146,6 +148,11 @@ class RecipeApi extends ChangeNotifier {
         ..._cookies.headers,
         'Accept': 'application/json',
       });
+      final csrfToken = _cookies.cookies['csrftoken']?.value;
+      if (csrfToken != null &&
+          {'POST', 'PUT', 'PATCH', 'DELETE'}.contains(method)) {
+        request.headers['X-CSRFToken'] = csrfToken;
+      }
       if (body != null) {
         request.headers['Content-Type'] = 'application/json; charset=UTF-8';
         request.body = jsonEncode(body);
@@ -242,6 +249,103 @@ class RecipeApi extends ChangeNotifier {
     await _cookies.persist(jsonEncode(_cookies.cookies));
   }
 
+  Future<void> _submitPantryForm(
+    String path,
+    Map<String, dynamic> fields, {
+    required String successMessage,
+  }) async {
+    await _initialized;
+    if (kIsWeb) {
+      dynamic browserClient = _client;
+      browserClient.withCredentials = true;
+    }
+    final formUrl = _url(path);
+    final page = await _client
+        .get(formUrl, headers: _cookies.headers)
+        .timeout(_timeout);
+    await _saveCookies(page);
+    final token = RegExp(r'name="csrfmiddlewaretoken"\s+value="([^"]+)"')
+        .firstMatch(page.body)
+        ?.group(1);
+    if (page.statusCode == 401 ||
+        (page.isRedirect &&
+            page.headers['location']?.contains('/accounts/login/') == true)) {
+      await _forgetSession();
+      throw const ApiException('Sesi berakhir. Silakan masuk kembali.');
+    }
+    if (page.statusCode != 200 || token == null) {
+      throw const ApiException(
+        'Form pantry tidak tersedia. Periksa koneksi dan sesi akun.',
+      );
+    }
+
+    final request = http.Request('POST', formUrl)
+      ..headers.addAll({
+        for (final entry in _cookies.headers.entries)
+          if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
+        if (!kIsWeb) 'Referer': formUrl.toString(),
+        if (!kIsWeb) 'Origin': formUrl.origin,
+        if (!kIsWeb) 'X-CSRFToken': token,
+      })
+      ..bodyFields = {
+        'csrfmiddlewaretoken': token,
+        for (final entry in fields.entries) entry.key: '${entry.value}',
+      }
+      ..followRedirects = kIsWeb;
+    final response = await _client
+        .send(request)
+        .then(http.Response.fromStream)
+        .timeout(_timeout);
+    await _saveCookies(response);
+
+    final location = response.headers['location'];
+    if (response.isRedirect && location != null) {
+      final destination = formUrl.resolve(location);
+      if (destination.path == '/pantry/') return;
+      if (destination.path.startsWith('/accounts/login/')) {
+        await _forgetSession();
+        throw const ApiException('Sesi berakhir. Silakan masuk kembali.');
+      }
+    }
+    if (response.statusCode == 200 && response.body.contains(successMessage)) {
+      return;
+    }
+    if (response.statusCode == 403) {
+      final body = response.body.toLowerCase();
+      if (body.contains('origin checking failed')) {
+        throw const ApiException(
+          'Asal aplikasi web belum diizinkan oleh server. Tambahkan URL aplikasi ke DJANGO_CSRF_TRUSTED_ORIGINS.',
+        );
+      }
+      if (body.contains('csrf cookie not set')) {
+        throw const ApiException(
+          'Cookie keamanan CSRF tidak diterima. Keluar lalu masuk kembali.',
+        );
+      }
+      if (body.contains('csrf token') && body.contains('incorrect')) {
+        throw const ApiException(
+          'Token CSRF tidak cocok dengan sesi. Keluar lalu masuk kembali.',
+        );
+      }
+      if (kIsWeb) {
+        throw ApiException(
+          'Server menolak origin ${Uri.base.origin}. Tambahkan origin ini ke DJANGO_CSRF_TRUSTED_ORIGINS pada backend, lalu deploy ulang.',
+        );
+      }
+      throw const ApiException(
+        'Server menolak formulir pantry. Periksa sesi dan token keamanan.',
+      );
+    }
+    if (response.statusCode == 200 && response.body.contains('data-form')) {
+      throw const ApiException(
+        'Data pantry ditolak. Periksa kategori, jumlah, lokasi, dan tanggal.',
+      );
+    }
+    throw const ApiException(
+      'Penyimpanan belum terkonfirmasi. Muat ulang pantry sebelum mencoba lagi.',
+    );
+  }
+
   Recipe _recipe(dynamic data) {
     try {
       return Recipe.fromJson(Map<String, dynamic>.from(data as Map));
@@ -297,17 +401,112 @@ class RecipeApi extends ChangeNotifier {
     String query,
     String category,
   ) async {
-    final data = await _request(
-      'GET',
-      '/api/products/',
-      query: {'q': query, 'category': category},
-    );
-    if (data is! Map || data['products'] is! List) {
-      throw const ApiException('Data produk tidak valid.');
+    if (query.trim().length < 2) {
+      throw const ApiException('Masukkan minimal dua karakter.');
     }
-    return (data['products'] as List)
-        .map((p) => Map<String, dynamic>.from(p as Map))
-        .toList();
+    try {
+      final data = await _request(
+        'GET',
+        '/api/products/',
+        query: {'q': query.trim(), 'category': category},
+      );
+      if (data is! Map || data['products'] is! List) {
+        throw const ApiException('Data produk tidak valid.');
+      }
+      return (data['products'] as List)
+          .map((product) => Map<String, dynamic>.from(product as Map))
+          .toList();
+    } on ApiException catch (error) {
+      final message = error.message.toLowerCase();
+      if (kIsWeb ||
+          !loggedIn ||
+          message.contains('membatasi') ||
+          message.contains('sesi berakhir')) {
+        rethrow;
+      }
+      return _searchOpenFoodFacts(query.trim(), category);
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _searchOpenFoodFacts(
+    String query,
+    String category,
+  ) async {
+    final cacheKey = '${query.toLowerCase()}|${category.toLowerCase()}';
+    final cached = _productSearchCache[cacheKey];
+    if (cached != null) return cached;
+
+    final now = DateTime.now();
+    final previousSearch = _lastDirectProductSearch;
+    if (previousSearch != null &&
+        now.difference(previousSearch) < const Duration(seconds: 7)) {
+      throw const ApiException(
+        'Pencarian produk baru saja dilakukan. Tunggu beberapa detik sebelum mencoba lagi.',
+      );
+    }
+    _lastDirectProductSearch = now;
+
+    final url = Uri.https('world.openfoodfacts.org', '/cgi/search.pl', {
+      'search_terms': query,
+      'search_simple': '1',
+      'action': 'process',
+      'json': '1',
+      'page_size': '8',
+      'fields': 'code,product_name,categories,image_front_small_url',
+      if (category.isNotEmpty) ...{
+        'tagtype_0': 'categories',
+        'tag_contains_0': 'contains',
+        'tag_0': category,
+      },
+    });
+
+    try {
+      final response = await _client
+          .get(
+            url,
+            headers: const {
+              'Accept': 'application/json',
+              'User-Agent': 'PandaCrumbsMobile/1.0 (github.com/pbp-kelompok-f4/pandacrumbs_mobile)',
+            },
+          )
+          .timeout(_timeout);
+      if (response.statusCode == 429) {
+        throw const ApiException(
+          'Open Food Facts sedang membatasi pencarian. Coba lagi beberapa saat.',
+        );
+      }
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw ApiException(
+          'Open Food Facts mengembalikan status ${response.statusCode}.',
+        );
+      }
+      final payload = jsonDecode(utf8.decode(response.bodyBytes));
+      if (payload is! Map || payload['products'] is! List) {
+        throw const ApiException('Format respons Open Food Facts tidak valid.');
+      }
+      final products = <Map<String, dynamic>>[];
+      for (final raw in payload['products'] as List) {
+        if (raw is! Map || raw['product_name'] == null) continue;
+        products.add({
+          'name': raw['product_name'].toString(),
+          'barcode': raw['code']?.toString() ?? '',
+          'category': raw['categories']?.toString() ?? '',
+          'image': raw['image_front_small_url']?.toString() ?? '',
+        });
+      }
+      _productSearchCache[cacheKey] = products;
+      return products;
+    } on TimeoutException {
+      throw const ApiException(
+        'Open Food Facts terlalu lama merespons. Coba lagi nanti.',
+      );
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw const ApiException(
+        'Open Food Facts belum dapat dihubungi dari perangkat ini.',
+      );
+    }
   }
 
   @override

@@ -131,8 +131,21 @@ class _CheckpointHomeState extends State<CheckpointHome> {
       body: IndexedStack(
         index: _selectedIndex,
         children: [
-          for (final (index, tab) in tabs.indexed)
-            TickerMode(enabled: index == _selectedIndex, child: tab),
+          PantryScreen(api: _api),
+          RecipeScreen(api: _api),
+          WasteAuditScreen(onNavigate: _selectTab),
+          const CommunityScreen(),
+          if (_selectedIndex == 4)
+            ListenableBuilder(
+              listenable: _api,
+              builder: (_, _) => HabitScreen(
+                key: ValueKey((_api.loggedIn, _api.username)),
+                api: _api,
+                onNavigate: _selectTab,
+              ),
+            )
+          else
+            const SizedBox.shrink(),
         ],
       ),
       bottomNavigationBar: PandaBottomNavigation(

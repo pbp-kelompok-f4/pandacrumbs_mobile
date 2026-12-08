@@ -23,6 +23,22 @@ extension HabitRequests on RecipeApi {
     ];
   }
 
+  Future<void> savePantryItem(HabitRow fields, {int? id}) async {
+    await _submitPantryForm(
+      id == null ? '/pantry/add/' : '/pantry/$id/edit/',
+      fields,
+      successMessage: 'Bahan makanan berhasil disimpan.',
+    );
+  }
+
+  Future<void> deletePantryItem(int id) async {
+    await _submitPantryForm(
+      '/pantry/$id/delete/',
+      const {},
+      successMessage: 'Bahan makanan dihapus.',
+    );
+  }
+
   Future<void> savePlan(int? id, HabitRow fields) async {
     await _request(
       id == null ? 'POST' : 'PATCH',

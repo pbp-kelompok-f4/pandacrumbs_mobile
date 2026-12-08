@@ -160,3 +160,10 @@ pengguna guest yang tidak login ke aplikasinya
 
 Login biasa tetap tersedia. Login SSO UI merupakan opsi tambahan; konfigurasi,
 pemetaan akun, serta batasan endpoint dijelaskan pada [SSO UI](docs/SSO-UI.md).
+
+## Flutter Web lokal
+
+Dev server Flutter Web menggunakan `http://localhost:33359` agar origin browser
+tetap sama setiap dijalankan. Backend Django yang dipakai aplikasi harus
+mengizinkan origin tersebut melalui `CSRF_TRUSTED_ORIGINS` (atau
+`DJANGO_CSRF_TRUSTED_ORIGINS` bila nilainya diatur melalui environment).
