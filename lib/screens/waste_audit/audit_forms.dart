@@ -1,12 +1,20 @@
 import 'package:flutter/material.dart';
 
+import '../../services/recipe_api.dart';
 import '../../widgets/panda_chrome.dart';
+import '../account_screen.dart';
 import 'audit_data.dart';
 import 'audit_style.dart';
 
 class AuditRecordForm extends StatefulWidget {
-  const AuditRecordForm({super.key, this.record, required this.onSave});
+  const AuditRecordForm({
+    super.key,
+    required this.api,
+    this.record,
+    required this.onSave,
+  });
 
+  final RecipeApi api;
   final WasteRecord? record;
   final Future<void> Function(WasteRecord) onSave;
 
@@ -17,6 +25,7 @@ class AuditRecordForm extends StatefulWidget {
 class _AuditRecordFormState extends State<AuditRecordForm> {
   final _form = GlobalKey<FormState>();
   late final TextEditingController _name, _quantity, _loss;
+  late final String? _sessionUser;
   late DateTime _date;
   String? _unit, _reason;
   bool _saving = false;
@@ -25,10 +34,14 @@ class _AuditRecordFormState extends State<AuditRecordForm> {
   @override
   void initState() {
     super.initState();
+    _sessionUser = widget.api.username;
     final r = widget.record;
     _name = TextEditingController(text: r?.name);
     _quantity = TextEditingController(text: r?.quantity);
-    _loss = TextEditingController(text: r?.loss?.toString());
+    final loss = r?.loss;
+    _loss = TextEditingController(
+      text: loss == null ? null : auditMoneyNumber(loss),
+    );
     _date = r?.date ?? DateUtils.dateOnly(DateTime.now());
     _unit = r?.unit;
     _reason = r?.reason;
@@ -45,23 +58,33 @@ class _AuditRecordFormState extends State<AuditRecordForm> {
   Future<void> _pickProduct() async {
     FocusManager.instance.primaryFocus?.unfocus();
     final product = await Navigator.of(context).push<AuditProduct>(
-      MaterialPageRoute(builder: (_) => const _AuditProductPage()),
+      MaterialPageRoute(
+        builder: (_) =>
+            _AuditProductPage(api: widget.api, sessionUser: _sessionUser),
+      ),
     );
     if (mounted && product != null) _name.text = product.name;
   }
 
   Future<void> _save() async {
-    if (_saving || !_form.currentState!.validate()) return;
+    if (_saving ||
+        !widget.api.loggedIn ||
+        widget.api.username != _sessionUser ||
+        !_form.currentState!.validate()) {
+      return;
+    }
     FocusManager.instance.primaryFocus?.unfocus();
     final amount = _loss.text.trim();
     final r = WasteRecord(
-      id: widget.record?.id ?? DateTime.now().microsecondsSinceEpoch,
+      id: widget.record?.id ?? 0,
       name: _name.text.trim(),
       quantity: _quantity.text.trim().replaceAll('.', ','),
       unit: _unit!,
       date: _date,
       reason: _reason!,
-      loss: amount.isEmpty ? null : int.parse(amount.replaceAll('.', '')),
+      loss: amount.isEmpty
+          ? null
+          : num.parse(amount.replaceAll('.', '').replaceAll(',', '.')),
     );
     setState(() {
       _saving = true;
@@ -73,11 +96,13 @@ class _AuditRecordFormState extends State<AuditRecordForm> {
         setState(() => _saving = false);
         Navigator.of(context).pop(true);
       }
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = 'Catatan gagal disimpan. Coba lagi.';
+          _error = error is ApiException
+              ? error.message
+              : 'Catatan gagal disimpan. Coba lagi.';
         });
       }
     }
@@ -89,6 +114,8 @@ class _AuditRecordFormState extends State<AuditRecordForm> {
     return PopScope(
       canPop: !_saving,
       child: _AuditPage(
+        api: widget.api,
+        sessionUser: _sessionUser,
         actionBar: AuditActionBar(
           includeBottomInset: true,
           child: AuditPill(
@@ -139,8 +166,8 @@ class _AuditRecordFormState extends State<AuditRecordForm> {
                     validator: (value) {
                       final name = value?.trim() ?? '';
                       if (name.isEmpty) return 'Masukkan nama makanan.';
-                      if (name.length > 100) {
-                        return 'Nama maksimal 100 karakter.';
+                      if (name.length > 120) {
+                        return 'Nama maksimal 120 karakter.';
                       }
                       return null;
                     },
@@ -170,11 +197,12 @@ class _AuditRecordFormState extends State<AuditRecordForm> {
                             final quantity = double.tryParse(
                               raw.replaceAll(',', '.'),
                             );
-                            if (!RegExp(r'^\d+(?:[.,]\d+)?$').hasMatch(raw) ||
+                            if (!RegExp(r'^\d{1,8}(?:[.,]\d{1,2})?$')
+                                    .hasMatch(raw) ||
                                 quantity == null ||
                                 !quantity.isFinite ||
                                 quantity <= 0) {
-                              return 'Jumlah harus lebih dari 0.';
+                              return 'Masukkan jumlah positif, maksimal 2 angka desimal.';
                             }
                             return null;
                           },
@@ -223,15 +251,22 @@ class _AuditRecordFormState extends State<AuditRecordForm> {
                   TextFormField(
                     key: const ValueKey('audit-loss'),
                     controller: _loss,
-                    keyboardType: TextInputType.number,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                     style: AuditStyle.text(14, color: AuditStyle.forest),
                     decoration: auditInput(hint: 'Misalnya, 5.000')
                         .copyWith(prefixText: 'Rp '),
                     validator: (value) {
                       final raw = value?.trim() ?? '';
                       if (raw.isEmpty) return null;
-                      if (!RegExp(r'^\d{1,12}$|^\d{1,3}(?:\.\d{3}){1,3}$')
-                          .hasMatch(raw)) {
+                      if (!RegExp(
+                            r'^(?:\d{1,10}|\d{1,3}(?:\.\d{3}){1,3})(?:,\d{1,2})?$',
+                          ).hasMatch(raw) ||
+                          num.parse(
+                                raw.replaceAll('.', '').replaceAll(',', '.'),
+                              ) >=
+                              10000000000) {
                         return 'Masukkan nilai rupiah yang valid.';
                       }
                       return null;
@@ -457,7 +492,10 @@ class AuditDeleteDialog extends StatelessWidget {
 }
 
 class _AuditProductPage extends StatefulWidget {
-  const _AuditProductPage();
+  const _AuditProductPage({required this.api, required this.sessionUser});
+
+  final RecipeApi api;
+  final String? sessionUser;
 
   @override
   State<_AuditProductPage> createState() => _AuditProductPageState();
@@ -467,13 +505,15 @@ class _AuditProductPageState extends State<_AuditProductPage> {
   final _query = TextEditingController();
   final _lookup = AuditProductSearch();
   ProductCategory _category = ProductCategory.all;
-  AuditProductResults? _result;
+  List<AuditProduct>? _result;
+  bool _searchFailed = false;
   bool _loading = false;
   int _requestId = 0;
 
   @override
   void dispose() {
     _query.dispose();
+    _lookup.dispose();
     super.dispose();
   }
 
@@ -482,13 +522,21 @@ class _AuditProductPageState extends State<_AuditProductPage> {
     if (query.isEmpty) return;
     FocusManager.instance.primaryFocus?.unfocus();
     final requestId = ++_requestId;
-    setState(() => _loading = true);
-    final result = await _lookup.search(query, _category);
-    if (!mounted || _requestId != requestId) return;
     setState(() {
-      _result = result;
-      _loading = false;
+      _loading = true;
+      _searchFailed = false;
+      _result = null;
     });
+    try {
+      final result = await _lookup.search(query, _category);
+      if (mounted && _requestId == requestId) setState(() => _result = result);
+    } catch (_) {
+      if (mounted && _requestId == requestId) {
+        setState(() => _searchFailed = true);
+      }
+    } finally {
+      if (mounted && _requestId == requestId) setState(() => _loading = false);
+    }
   }
 
   void _selectCategory(ProductCategory category) {
@@ -501,6 +549,8 @@ class _AuditProductPageState extends State<_AuditProductPage> {
   Widget build(BuildContext context) {
     final results = _result;
     return _AuditPage(
+      api: widget.api,
+      sessionUser: widget.sessionUser,
       children: [
         const _AuditBack(),
         const SizedBox(height: 14),
@@ -557,16 +607,13 @@ class _AuditProductPageState extends State<_AuditProductPage> {
               child: CircularProgressIndicator(color: AuditStyle.olive),
             ),
           )
+        else if (_searchFailed)
+          Text(
+            'Open Food Facts sedang tidak terjangkau. Coba lagi atau isi nama makanan secara manual.',
+            style: AuditStyle.text(13, color: AuditStyle.orangeInk),
+          )
         else if (results != null) ...[
-          if (results.isOffline)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(
-                'Open Food Facts sedang tidak terjangkau. Hasil di bawah adalah contoh lokal.',
-                style: AuditStyle.text(13, color: AuditStyle.orangeInk),
-              ),
-            ),
-          if (results.products.isEmpty)
+          if (results.isEmpty)
             Container(
               padding: const EdgeInsets.all(20),
               decoration: AuditStyle.surface(
@@ -588,11 +635,11 @@ class _AuditProductPageState extends State<_AuditProductPage> {
             )
           else ...[
             Text(
-              '${results.products.length} produk',
+              '${results.length} produk',
               style: AuditStyle.text(13, color: AuditStyle.muted, bold: true),
             ),
             const SizedBox(height: 10),
-            for (final product in results.products)
+            for (final product in results)
               Container(
                 margin: const EdgeInsets.only(bottom: 10),
                 padding: const EdgeInsets.all(13),
@@ -639,36 +686,66 @@ class _AuditProductPageState extends State<_AuditProductPage> {
 }
 
 class _AuditPage extends StatelessWidget {
-  const _AuditPage({required this.children, this.actionBar});
+  const _AuditPage({
+    required this.api,
+    required this.sessionUser,
+    required this.children,
+    this.actionBar,
+  });
 
+  final RecipeApi api;
+  final String? sessionUser;
   final List<Widget> children;
   final Widget? actionBar;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AuditStyle.cream,
-    appBar: PandaAppBar(
-      onProfileTap: () => showPandaMessage(
-        context,
-        'Fitur akun PandaCrumbs akan segera hadir.',
-      ),
-    ),
-    bottomNavigationBar: actionBar,
-    body: AuditBackdrop(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 22),
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 588),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: children,
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: api,
+    builder: (context, _) {
+      final signedIn = api.loggedIn && api.username == sessionUser;
+      return Scaffold(
+        backgroundColor: AuditStyle.cream,
+        appBar: PandaAppBar(
+          onProfileTap: () async {
+            await Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => AccountScreen(api: api)),
+            );
+            if (context.mounted &&
+                (!api.loggedIn || api.username != sessionUser)) {
+              Navigator.of(context).maybePop();
+            }
+          },
+        ),
+        bottomNavigationBar: signedIn ? actionBar : null,
+        body: AuditBackdrop(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 22),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 588),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: signedIn
+                      ? children
+                      : [
+                          const _AuditBack(),
+                          const SizedBox(height: 16),
+                          Text(
+                            'Sesi Audit berakhir.',
+                            style: AuditStyle.heading(24),
+                          ),
+                          const Text(
+                            'Kembali ke tab Waste Audit untuk masuk kembali.',
+                          ),
+                        ],
+                ),
+              ),
             ),
           ),
         ),
-      ),
-    ),
+      );
+    },
   );
 }
 

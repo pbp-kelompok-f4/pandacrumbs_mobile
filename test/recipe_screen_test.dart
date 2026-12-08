@@ -158,14 +158,16 @@ void main() {
     await tester.tap(find.text('Simpan resep'));
     await tester.pumpAndSettle();
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Username'),
+      find.widgetWithText(TextFormField, 'Nama pengguna'),
       'chef',
     );
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Password'),
+      find.widgetWithText(TextFormField, 'Kata sandi'),
       'test-only',
     );
-    await tester.tap(find.text('Masuk'));
+    final signIn = find.widgetWithText(FilledButton, 'Masuk');
+    await tester.ensureVisible(signIn);
+    await tester.tap(signIn);
     await tester.pumpAndSettle();
     expect(api.rows.last['steps'], 'Boil carrots');
     await tester.scrollUntilVisible(
@@ -229,14 +231,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Akun PandaCrumbs'), findsOneWidget);
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Username'),
+      find.widgetWithText(TextFormField, 'Nama pengguna'),
       'chef',
     );
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Password'),
+      find.widgetWithText(TextFormField, 'Kata sandi'),
       'test-only',
     );
-    await tester.tap(find.text('Masuk'));
+    final signIn = find.widgetWithText(FilledButton, 'Masuk');
+    await tester.ensureVisible(signIn);
+    await tester.tap(signIn);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('recipe-title')), findsOneWidget);
     expect(find.text('Simpan resep'), findsOneWidget);

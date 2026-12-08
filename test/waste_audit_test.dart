@@ -1,22 +1,40 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:pandacrumbs_mobile/screens/waste_audit/audit_data.dart';
 import 'package:pandacrumbs_mobile/screens/waste_audit_screen.dart';
+import 'package:pandacrumbs_mobile/services/recipe_api.dart';
 import 'package:pandacrumbs_mobile/theme/panda_theme.dart';
 
-class _MemoryStore extends AuditStore {
+import 'recipe_api_test.dart' show MemoryCookies;
+
+class _MemoryStore implements AuditStore {
   _MemoryStore(this.records);
   List<WasteRecord> records;
+  int loads = 0;
 
   @override
-  Future<List<WasteRecord>> load() async => List.of(records);
+  Future<List<WasteRecord>> load() async {
+    loads++;
+    return List.of(records);
+  }
 
   @override
-  Future<void> save(List<WasteRecord> values) async =>
-      records = List.of(values);
+  Future<WasteRecord> save(WasteRecord value, {int? id}) async {
+    final saved = WasteRecord.fromJson({'id': id ?? 1, ...value.toJson()});
+    records = [saved, ...records.where((record) => record.id != saved.id)];
+    return saved;
+  }
+
+  @override
+  Future<void> delete(int id) async =>
+      records.removeWhere((record) => record.id == id);
 }
 
-WasteRecord _record(int id, String name, String reason, int? loss) =>
+WasteRecord _record(int id, String name, String reason, num? loss) =>
     WasteRecord(
       id: id,
       name: name,
@@ -27,23 +45,115 @@ WasteRecord _record(int id, String name, String reason, int? loss) =>
       loss: loss,
     );
 
-Future<void> _mount(WidgetTester tester, _MemoryStore store) async {
+Future<RecipeApi> _mount(
+  WidgetTester tester,
+  _MemoryStore store, {
+  bool signedIn = true,
+}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(390, 844);
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(tester.view.resetPhysicalSize);
+  final api = RecipeApi(
+    cookies: MemoryCookies(),
+    client: MockClient((_) async => http.Response('{}', 200)),
+  );
+  addTearDown(api.dispose);
+  if (signedIn) await api.login('audit-test', 'test-only');
   await tester.pumpWidget(
     MaterialApp(
       theme: buildPandaTheme(),
       home: Scaffold(
-        body: WasteAuditScreen(onNavigate: (_) {}, store: store),
+        body: ListenableBuilder(
+          listenable: api,
+          builder: (_, _) => WasteAuditScreen(
+            key: ValueKey((api.loggedIn, api.username)),
+            api: api,
+            store: store,
+          ),
+        ),
       ),
     ),
   );
   await tester.pumpAndSettle();
+  return api;
 }
 
 void main() {
+  testWidgets(
+    'Guest cannot load Audit, signed-in account starts empty, logout hides it',
+    (tester) async {
+      final store = _MemoryStore([]);
+      final api = await _mount(tester, store, signedIn: false);
+      expect(find.text('Masuk untuk membuka Food Waste Audit'), findsOneWidget);
+      expect(find.byKey(const ValueKey('audit-add')), findsNothing);
+      expect(store.loads, 0);
+      await tester.tap(find.text('Masuk'));
+      await tester.pumpAndSettle();
+      expect(find.text('Akun PandaCrumbs'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await api.login('audit-test', 'test-only');
+      await tester.pumpAndSettle();
+      expect(find.text('0 catatan'), findsOneWidget);
+      expect(find.text('Rp28.000'), findsNothing);
+      expect(store.loads, 1);
+      await api.logout();
+      await tester.pumpAndSettle();
+      expect(find.text('Masuk untuk membuka Food Waste Audit'), findsOneWidget);
+      expect(find.byKey(const ValueKey('audit-add')), findsNothing);
+    },
+  );
+
+  test(
+    'Django Audit uses the signed-in session and server-owned record IDs',
+    () async {
+      final requests = <String>[];
+      var expired = false;
+      final api = RecipeApi(
+        cookies: MemoryCookies(),
+        client: MockClient((request) async {
+          requests.add('${request.method} ${request.url.path}');
+          expect(request.headers['cookie'], 'sessionid=test-session');
+          if (expired) return http.Response('{"detail":"Masuk dahulu."}', 403);
+          if (request.method == 'GET') return http.Response('[]', 200);
+          if (request.method == 'DELETE') return http.Response('', 204);
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(body, {
+            'food_name': 'Jeruk',
+            'quantity': '1',
+            'unit': 'porsi',
+            'wasted_on': '2026-10-24',
+            'reason': 'spoiled',
+            'estimated_loss': '4500.50',
+          });
+          return http.Response(jsonEncode({'id': 42, ...body}), 200);
+        }),
+      );
+      addTearDown(api.dispose);
+      final store = DjangoAuditStore(api);
+      await expectLater(store.load(), throwsA(isA<ApiException>()));
+      expect(requests, isEmpty);
+      await api.login('audit-test', 'test-only');
+      expect(await store.load(), isEmpty);
+      final record = _record(1, 'Jeruk', 'Rusak atau basi', 4500.50);
+      final saved = await store.save(record);
+      expect(saved.id, 42);
+      expect(saved.loss, 4500.50);
+      await store.save(saved, id: saved.id);
+      await store.delete(saved.id);
+      expect(requests, [
+        'GET /waste-audit/api/',
+        'POST /waste-audit/api/',
+        'PATCH /waste-audit/api/42/',
+        'DELETE /waste-audit/api/42/',
+      ]);
+      expired = true;
+      await expectLater(store.load(), throwsA(isA<ApiException>()));
+      expect(api.loggedIn, isFalse);
+    },
+  );
+
   test('Whole-word matching and inclusive combined audit filters', () {
     final ayam = _record(1, 'Ayam-Goreng', 'Rusak atau basi', 4000);
     final bayam = _record(2, 'Bayam', 'Rusak atau basi', null);
@@ -111,7 +221,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('audit-quantity')), '2');
     await tester.tap(find.byKey(const ValueKey('audit-unit')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('buah').last);
+    await tester.tap(find.text('pcs').last);
     await tester.pumpAndSettle();
     final reason = find.byKey(const ValueKey('audit-reason'));
     await tester.ensureVisible(reason);

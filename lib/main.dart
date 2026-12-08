@@ -15,54 +15,40 @@ import 'services/recipe_api.dart';
 import 'theme/panda_theme.dart';
 import 'widgets/panda_chrome.dart';
 
-const String pandaBaseUrl = 'https://mohammad-adzka-pandacrumbs.pws.cs.ui.ac.id';
+export 'services/recipe_api.dart' show pandaBaseUrl;
 
 void main() {
   runApp(const MyApp());
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
   const MyApp({super.key, this.api});
   final RecipeApi? api;
 
   @override
-  Widget build(BuildContext context) {
-    return Provider<CookieRequest>(
-      create: (_) => CookieRequest(),
-      child: MaterialApp(
-        title: 'PandaCrumbs',
-        debugShowCheckedModeBanner: false,
-        theme: buildPandaTheme(),
-        home: CheckpointHome(api: api),
-      ),
-    );
-  }
+  State<MyApp> createState() => _MyAppState();
 }
 
-class CheckpointHome extends StatefulWidget {
-  const CheckpointHome({super.key, this.api});
-  final RecipeApi? api;
-
-  @override
-  State<CheckpointHome> createState() => _CheckpointHomeState();
-}
-
-class _CheckpointHomeState extends State<CheckpointHome> {
-  int _selectedIndex = 0;
+class _MyAppState extends State<MyApp> {
   late final RecipeApi _api;
+  bool _checkingSession = true;
+  String? _loginMessage;
 
   @override
   void initState() {
     super.initState();
     _api = widget.api ?? RecipeApi();
-    _api.initialize().catchError((Object error) {
-      if (mounted) {
-        showPandaMessage(
-          context,
-          'Sesi belum dapat dipulihkan. Silakan masuk kembali.',
-        );
-      }
-    });
+    _checkSession();
+  }
+
+  Future<void> _checkSession() async {
+    try {
+      await _api.restoreSession();
+    } catch (_) {
+      _loginMessage = 'Sesi belum dapat dipulihkan. Silakan masuk kembali.';
+    } finally {
+      if (mounted) setState(() => _checkingSession = false);
+    }
   }
 
   @override
@@ -71,10 +57,65 @@ class _CheckpointHomeState extends State<CheckpointHome> {
     super.dispose();
   }
 
+  @override
+  Widget build(BuildContext context) => ChangeNotifierProvider<RecipeApi>.value(
+    value: _api,
+    child: Provider<CookieRequest>.value(
+      value: _api.cookieRequest,
+      child: ListenableBuilder(
+        listenable: _api,
+        builder: (_, _) {
+          final loggedIn = !_checkingSession && _api.loggedIn;
+          return MaterialApp(
+            // Switching the session also disposes any open private routes.
+            key: ValueKey((_checkingSession, loggedIn, _api.username)),
+            title: 'PandaCrumbs',
+            debugShowCheckedModeBanner: false,
+            theme: buildPandaTheme(),
+            home: _checkingSession
+                ? const Scaffold(
+                    body: Center(child: CircularProgressIndicator()),
+                  )
+                : loggedIn
+                ? CheckpointHome(api: _api)
+                : AccountScreen(
+                    api: _api,
+                    initialLogin: true,
+                    message: _loginMessage,
+                  ),
+          );
+        },
+      ),
+    ),
+  );
+}
+
+class CheckpointHome extends StatefulWidget {
+  const CheckpointHome({super.key, required this.api});
+  final RecipeApi api;
+
+  @override
+  State<CheckpointHome> createState() => _CheckpointHomeState();
+}
+
+class _CheckpointHomeState extends State<CheckpointHome> {
+  int _selectedIndex = 0;
+  RecipeApi get _api => widget.api;
+
   void _selectTab(int index) => setState(() => _selectedIndex = index);
 
   @override
   Widget build(BuildContext context) {
+    final tabs = [
+      const PantryScreen(),
+      RecipeScreen(api: _api),
+      WasteAuditScreen(api: _api, active: _selectedIndex == 2),
+      const CommunityScreen(),
+      if (_selectedIndex == 4)
+        HabitScreen(api: _api, onNavigate: _selectTab)
+      else
+        const SizedBox.shrink(),
+    ];
     return Scaffold(
       appBar: _selectedIndex == 2
           ? null
@@ -90,21 +131,8 @@ class _CheckpointHomeState extends State<CheckpointHome> {
       body: IndexedStack(
         index: _selectedIndex,
         children: [
-          const PantryScreen(),
-          RecipeScreen(api: _api),
-          WasteAuditScreen(onNavigate: _selectTab),
-          const CommunityScreen(),
-          if (_selectedIndex == 4)
-            ListenableBuilder(
-              listenable: _api,
-              builder: (_, _) => HabitScreen(
-                key: ValueKey((_api.loggedIn, _api.username)),
-                api: _api,
-                onNavigate: _selectTab,
-              ),
-            )
-          else
-            const SizedBox.shrink(),
+          for (final (index, tab) in tabs.indexed)
+            TickerMode(enabled: index == _selectedIndex, child: tab),
         ],
       ),
       bottomNavigationBar: PandaBottomNavigation(
@@ -116,7 +144,7 @@ class _CheckpointHomeState extends State<CheckpointHome> {
 }
 
 Future<bool> showPandaAccountSheet(BuildContext context) async {
-  final request = context.read<CookieRequest>();
+  final api = context.read<RecipeApi>();
   final result = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
@@ -124,15 +152,15 @@ Future<bool> showPandaAccountSheet(BuildContext context) async {
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
-    builder: (sheetContext) => _PandaAccountSheet(request: request),
+    builder: (sheetContext) => _PandaAccountSheet(api: api),
   );
-  return result ?? request.loggedIn;
+  return result ?? api.loggedIn;
 }
 
 class _PandaAccountSheet extends StatefulWidget {
-  const _PandaAccountSheet({required this.request});
+  const _PandaAccountSheet({required this.api});
 
-  final CookieRequest request;
+  final RecipeApi api;
 
   @override
   State<_PandaAccountSheet> createState() => _PandaAccountSheetState();
@@ -161,27 +189,15 @@ class _PandaAccountSheetState extends State<_PandaAccountSheet> {
     });
 
     try {
-      final response = await widget.request.login(
-        '$pandaBaseUrl/auth/login/',
-        {
-          'username': _usernameController.text.trim(),
-          'password': _passwordController.text,
-        },
+      await widget.api.login(
+        _usernameController.text.trim(),
+        _passwordController.text,
       );
 
       if (!mounted) return;
-      if (widget.request.loggedIn || response['status'] == true) {
-        final uname =
-            response['username']?.toString() ?? _usernameController.text.trim();
-        Navigator.pop(context, true);
-        showPandaMessage(context, 'Berhasil masuk sebagai $uname.');
-      } else {
-        setState(() {
-          _errorText =
-              response['message']?.toString() ??
-              'Login gagal. Periksa username dan password.';
-        });
-      }
+      final uname = widget.api.username ?? _usernameController.text.trim();
+      Navigator.pop(context, true);
+      showPandaMessage(context, 'Berhasil masuk sebagai $uname.');
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -197,7 +213,7 @@ class _PandaAccountSheetState extends State<_PandaAccountSheet> {
   Future<void> _handleLogout() async {
     setState(() => _submitting = true);
     try {
-      await widget.request.logout('$pandaBaseUrl/auth/logout/');
+      await widget.api.logout();
       if (!mounted) return;
       Navigator.pop(context, false);
       showPandaMessage(context, 'Kamu telah keluar dari akun.');
@@ -210,9 +226,8 @@ class _PandaAccountSheetState extends State<_PandaAccountSheet> {
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-    final loggedIn = widget.request.loggedIn;
-    final currentUser =
-        widget.request.jsonData['username']?.toString() ?? 'Pengguna PandaCrumbs';
+    final loggedIn = widget.api.loggedIn;
+    final currentUser = widget.api.username ?? 'Pengguna PandaCrumbs';
 
     return SafeArea(
       top: false,
