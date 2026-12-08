@@ -6,8 +6,15 @@ import 'package:http/http.dart' as http;
 import 'package:pbp_django_auth/pbp_django_auth.dart';
 
 import '../models/recipe.dart';
+import '../screens/waste_audit/audit_data.dart';
 
 part '../features/habit_challenge/habit_api.dart';
+part '../screens/waste_audit/audit_api.dart';
+
+const pandaBaseUrl = String.fromEnvironment(
+  'API_BASE_URL',
+  defaultValue: 'https://mohammad-adzka-pandacrumbs.pws.cs.ui.ac.id',
+);
 
 class ApiException implements Exception {
   const ApiException(this.message);
@@ -20,22 +27,17 @@ class RecipeApi extends ChangeNotifier {
   RecipeApi({CookieRequest? cookies, http.Client? client, String? baseUrl})
     : _cookies = cookies ?? CookieRequest(),
       _client = client ?? http.Client(),
-      _base = Uri.parse(
-        baseUrl ??
-            const String.fromEnvironment(
-              'API_BASE_URL',
-              defaultValue:
-                  'https://mohammad-adzka-pandacrumbs.pws.cs.ui.ac.id',
-            ),
-      );
+      _base = Uri.parse(baseUrl ?? pandaBaseUrl);
 
   final CookieRequest _cookies;
   final http.Client _client;
   final Uri _base;
   static const _timeout = Duration(seconds: 30);
   late final Future<dynamic> _initialized = _cookies.init();
+  int _sessionVersion = 0;
   String? username;
   bool get loggedIn => _cookies.loggedIn;
+  CookieRequest get cookieRequest => _cookies;
 
   Uri _url(String path, [Map<String, dynamic>? query]) =>
       _base.resolve(path).replace(queryParameters: query);
@@ -43,6 +45,18 @@ class RecipeApi extends ChangeNotifier {
   Future<void> initialize() async {
     await _initialized;
     notifyListeners();
+  }
+
+  Future<void> restoreSession() async {
+    try {
+      await initialize();
+      if (loggedIn) {
+        await _request('GET', '/waste-audit/api/summary/', needsSession: true);
+      }
+    } catch (_) {
+      if (loggedIn) await _forgetSession();
+      rethrow;
+    }
   }
 
   Future<void> login(String username, String password) async {
@@ -63,6 +77,7 @@ class RecipeApi extends ChangeNotifier {
         );
       }
       this.username = data['username'] as String?;
+      _sessionVersion++;
       notifyListeners();
     } on ApiException {
       rethrow;
@@ -73,12 +88,32 @@ class RecipeApi extends ChangeNotifier {
     }
   }
 
+  Future<void> register(
+    String username,
+    String password,
+    String confirmation,
+  ) async {
+    final data = await _request(
+      'POST',
+      '/auth/register/',
+      body: {
+        'username': username.trim(),
+        'password': password,
+        'password_confirm': confirmation,
+      },
+    );
+    if (data is! Map || data['status'] != true) {
+      throw const ApiException('Akun belum dapat dibuat. Coba lagi.');
+    }
+  }
+
   Future<void> logout() async {
     await _request('POST', '/auth/logout/', body: {});
     await _forgetSession();
   }
 
   Future<void> _forgetSession() async {
+    _sessionVersion++;
     _cookies.loggedIn = false;
     _cookies.cookies.clear();
     _cookies.headers.remove('cookie');
@@ -93,9 +128,14 @@ class RecipeApi extends ChangeNotifier {
     String path, {
     Map<String, dynamic>? query,
     Map<String, dynamic>? body,
+    bool needsSession = false,
   }) async {
     try {
       await _initialized;
+      if (needsSession && !loggedIn) {
+        throw const ApiException('Masuk untuk membuka Food Waste Audit.');
+      }
+      final requestSession = _sessionVersion;
       if (kIsWeb) {
         dynamic browserClient = _client;
         browserClient.withCredentials = true;
@@ -114,7 +154,13 @@ class RecipeApi extends ChangeNotifier {
           .send(request)
           .then(http.Response.fromStream)
           .timeout(_timeout);
+      if (needsSession && (!loggedIn || _sessionVersion != requestSession)) {
+        throw const ApiException('Sesi berubah. Silakan buka ulang Audit.');
+      }
       await _saveCookies(response);
+      if (needsSession && _sessionVersion != requestSession) {
+        throw const ApiException('Sesi berubah. Silakan buka ulang Audit.');
+      }
       if (response.statusCode == 204) return null;
       final dynamic data;
       try {
@@ -127,7 +173,8 @@ class RecipeApi extends ChangeNotifier {
       if (response.statusCode < 200 || response.statusCode >= 300) {
         if (response.statusCode == 401 ||
             (response.statusCode == 403 &&
-                (query?['tab'] == 'mine' ||
+                (needsSession ||
+                    query?['tab'] == 'mine' ||
                     query?['tab'] == 'saved' ||
                     (data is Map && data['code'] == 'not_authenticated')))) {
           await _forgetSession();

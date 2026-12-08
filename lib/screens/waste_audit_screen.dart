@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../services/recipe_api.dart';
 import '../widgets/panda_chrome.dart';
+import 'account_screen.dart';
 import 'waste_audit/audit_data.dart';
 import 'waste_audit/audit_forms.dart';
 import 'waste_audit/audit_style.dart';
@@ -8,12 +10,14 @@ import 'waste_audit/audit_style.dart';
 class WasteAuditScreen extends StatefulWidget {
   const WasteAuditScreen({
     super.key,
-    required this.onNavigate,
-    this.store = const AuditStore(),
+    required this.api,
+    this.active = true,
+    this.store,
   });
 
-  final ValueChanged<int> onNavigate;
-  final AuditStore store;
+  final RecipeApi api;
+  final bool active;
+  final AuditStore? store;
 
   @override
   State<WasteAuditScreen> createState() => _WasteAuditScreenState();
@@ -25,12 +29,25 @@ class _WasteAuditScreenState extends State<WasteAuditScreen> {
   List<WasteRecord>? _records;
   var _history = false;
   var _loadingFailed = false;
+  var _loading = false;
   var _writing = false;
+  AuditStore get _store => widget.store ?? DjangoAuditStore(widget.api);
 
   @override
   void initState() {
     super.initState();
-    _load();
+    if (widget.active && widget.api.loggedIn) _load();
+  }
+
+  @override
+  void didUpdateWidget(WasteAuditScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.active &&
+        widget.active &&
+        widget.api.loggedIn &&
+        _records == null) {
+      _load();
+    }
   }
 
   @override
@@ -40,8 +57,13 @@ class _WasteAuditScreenState extends State<WasteAuditScreen> {
   }
 
   Future<void> _load() async {
+    if (_loading || !widget.active || !widget.api.loggedIn) return;
+    setState(() {
+      _loading = true;
+      _loadingFailed = false;
+    });
     try {
-      final records = await widget.store.load();
+      final records = await _store.load();
       if (mounted) {
         setState(() {
           _records = records;
@@ -50,19 +72,27 @@ class _WasteAuditScreenState extends State<WasteAuditScreen> {
       }
     } catch (_) {
       if (mounted) setState(() => _loadingFailed = true);
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
   }
 
-  Future<void> _write(List<WasteRecord> records) async {
-    if (_writing) throw StateError('Audit save already in progress');
+  Future<void> _write(Future<List<WasteRecord>> Function() change) async {
+    if (!mounted || !widget.api.loggedIn || _writing) {
+      throw const ApiException('Silakan buka ulang Food Waste Audit.');
+    }
     setState(() => _writing = true);
     try {
-      await widget.store.save(records);
+      final records = await change();
       if (mounted) setState(() => _records = records);
     } finally {
       if (mounted) setState(() => _writing = false);
     }
   }
+
+  Future<void> _openAccount() => Navigator.of(context).push<void>(
+    MaterialPageRoute(builder: (_) => AccountScreen(api: widget.api)),
+  );
 
   Future<void> _openForm([WasteRecord? current]) async {
     if (_records == null || _writing) return;
@@ -70,18 +100,17 @@ class _WasteAuditScreenState extends State<WasteAuditScreen> {
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => AuditRecordForm(
+          api: widget.api,
           record: current,
-          onSave: (record) async {
-            final records = _records!;
-            await _write(
-              current == null
-                  ? [record, ...records]
-                  : [
-                      for (final r in records)
-                        if (r.id == current.id) record else r,
-                    ],
-            );
-          },
+          onSave: (record) => _write(() async {
+            final saved = await _store.save(record, id: current?.id);
+            return current == null
+                ? [saved, ..._records!]
+                : [
+                    for (final r in _records!)
+                      if (r.id == current.id) saved else r,
+                  ];
+          }),
         ),
       ),
     );
@@ -110,11 +139,19 @@ class _WasteAuditScreenState extends State<WasteAuditScreen> {
     );
     if (!mounted || confirmed != true || _writing) return;
     try {
-      await _write(_records!.where((r) => r.id != record.id).toList());
+      await _write(() async {
+        await _store.delete(record.id);
+        return _records!.where((r) => r.id != record.id).toList();
+      });
       if (mounted) showPandaMessage(context, 'Catatan ${record.name} dihapus.');
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
-        showPandaMessage(context, 'Catatan gagal dihapus. Coba lagi.');
+        showPandaMessage(
+          context,
+          error is ApiException
+              ? error.message
+              : 'Catatan gagal dihapus. Coba lagi.',
+        );
       }
     }
   }
@@ -142,22 +179,37 @@ class _WasteAuditScreenState extends State<WasteAuditScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final filtered = _records?.where(_filters.includes).toList();
+    final loggedIn = widget.api.loggedIn;
+    final filtered = loggedIn
+        ? _records?.where(_filters.includes).toList()
+        : null;
     return Column(
       children: [
         SizedBox(
           height: 68 + MediaQuery.paddingOf(context).top,
-          child: PandaAppBar(
-            onProfileTap: () => showPandaMessage(
-              context,
-              'Fitur akun PandaCrumbs akan segera hadir.',
-            ),
-          ),
+          child: PandaAppBar(onProfileTap: _openAccount),
         ),
         Expanded(
           child: AuditBackdrop(
             summary: !_history,
-            child: filtered == null ? _loadingView() : _content(filtered),
+            child: !loggedIn
+                ? Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(16),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 440),
+                        child: _AuditEmpty(
+                          title: 'Masuk untuk membuka Food Waste Audit',
+                          subtitle: 'Riwayat dan ringkasan tersimpan di akun PandaCrumbs kamu.',
+                          button: 'Masuk',
+                          onTap: _openAccount,
+                        ),
+                      ),
+                    ),
+                  )
+                : filtered == null
+                ? _loadingView()
+                : _content(filtered),
           ),
         ),
         if (filtered != null)

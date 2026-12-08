@@ -1,37 +1,37 @@
 import 'dart:convert';
 
-import 'audit_platform.dart' as platform;
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 
-const auditReasons = [
-  'Rusak atau basi',
-  'Kedaluwarsa',
-  'Porsi berlebih',
-  'Terlalu matang',
-  'Lainnya',
-];
-
-const auditUnits = [
-  'porsi',
-  'buah',
-  'gram',
-  'kg',
-  'ml',
-  'liter',
-  'ikat',
-  'lembar',
-  'papan',
-  'pcs',
-  'potong',
-  'kemasan',
-];
+const _reasonLabels = {
+  'spoiled': 'Rusak atau basi',
+  'expired': 'Kedaluwarsa',
+  'excess': 'Porsi berlebih',
+  'other': 'Lainnya',
+};
+final auditReasons = List<String>.unmodifiable(_reasonLabels.values);
+const auditUnits = ['porsi', 'gram', 'kg', 'ml', 'liter', 'pcs'];
 
 final _words = RegExp(r'[\p{L}\p{N}]+', unicode: true);
 
 List<String> _tokens(String value) =>
     _words.allMatches(value.toLowerCase()).map((m) => m.group(0)!).toList();
 
-String auditRupiah(int amount) =>
-    'Rp${amount.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.')}';
+String auditMoneyNumber(num amount) {
+  final parts = amount.toStringAsFixed(2).split('.');
+  final whole = parts[0].replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (_) => '.',
+  );
+  return parts[1] == '00' ? whole : '$whole,${parts[1]}';
+}
+
+String auditRupiah(num amount) => 'Rp${auditMoneyNumber(amount)}';
+
+String _auditDateIso(DateTime date) =>
+    '${date.year.toString().padLeft(4, '0')}-'
+    '${date.month.toString().padLeft(2, '0')}-'
+    '${date.day.toString().padLeft(2, '0')}';
 
 String auditDate(DateTime date, {bool short = false}) {
   const months = [
@@ -69,26 +69,38 @@ class WasteRecord {
   final String unit;
   final DateTime date;
   final String reason;
-  final int? loss;
+  final num? loss;
 
-  factory WasteRecord.fromJson(Map<String, dynamic> json) => WasteRecord(
-    id: json['id'] as int,
-    name: json['name'] as String,
-    quantity: json['quantity'] as String,
-    unit: json['unit'] as String,
-    date: DateTime.parse(json['date'] as String),
-    reason: json['reason'] as String,
-    loss: json['loss'] as int?,
-  );
+  factory WasteRecord.fromJson(Map<String, dynamic> json) {
+    final unit = json['unit'] as String;
+    final reason = json['reason'] as String;
+    final quantity = num.parse(json['quantity'].toString())
+        .toString()
+        .replaceFirst(RegExp(r'\.0+$'), '')
+        .replaceAll('.', ',');
+    final loss = json['estimated_loss'];
+    return WasteRecord(
+      id: json['id'] as int,
+      name: json['food_name'] as String,
+      quantity: quantity,
+      unit: unit,
+      date: DateTime.parse(json['wasted_on'] as String),
+      reason:
+          _reasonLabels[reason] ??
+          (json['reason_display'] as String? ?? reason),
+      loss: loss == null ? null : num.parse(loss.toString()),
+    );
+  }
 
   Map<String, Object?> toJson() => {
-    'id': id,
-    'name': name,
-    'quantity': quantity,
+    'food_name': name,
+    'quantity': quantity.replaceAll(',', '.'),
     'unit': unit,
-    'date': date.toIso8601String(),
-    'reason': reason,
-    'loss': loss,
+    'wasted_on': _auditDateIso(date),
+    'reason': _reasonLabels.entries
+        .firstWhere((entry) => entry.value == reason)
+        .key,
+    'estimated_loss': loss?.toStringAsFixed(2),
   };
 
   bool matchesName(String query) {
@@ -121,13 +133,13 @@ class AuditSummary {
   AuditSummary(List<WasteRecord> records)
     : count = records.length,
       pricedCount = records.where((r) => r.loss != null).length,
-      loss = records.fold(0, (total, r) => total + (r.loss ?? 0)),
+      loss = records.fold<num>(0, (total, r) => total + (r.loss ?? 0)),
       reasons = _rank(records.map((r) => r.reason)),
       foods = _rank(records.map((r) => r.name)).take(3).toList();
 
   final int count;
   final int pricedCount;
-  final int loss;
+  final num loss;
   final List<MapEntry<String, int>> reasons;
   final List<MapEntry<String, int>> foods;
 
@@ -150,46 +162,10 @@ class AuditSummary {
   }
 }
 
-class AuditStore {
-  const AuditStore();
-
-  Future<List<WasteRecord>> load() async {
-    final json = await platform.readAuditData();
-    if (json == null) return _demoRecords();
-    final rows = jsonDecode(json) as List<dynamic>;
-    return rows
-        .map((row) => WasteRecord.fromJson(row as Map<String, dynamic>))
-        .toList();
-  }
-
-  Future<void> save(List<WasteRecord> records) => platform.writeAuditData(
-    jsonEncode(records.map((r) => r.toJson()).toList()),
-  );
-}
-
-List<WasteRecord> _demoRecords() {
-  const sample = [
-    ('Ayam goreng', '1', 'porsi', 25, 'Porsi berlebih', 7500),
-    ('Susu kemasan', '250', 'ml', 24, 'Kedaluwarsa', 6000),
-    ('Bayam', '1', 'ikat', 23, 'Rusak atau basi', 4000),
-    ('Ayam goreng', '1', 'potong', 22, 'Rusak atau basi', 2500),
-    ('Nasi putih', '1', 'porsi', 21, 'Porsi berlebih', 2000),
-    ('Ayam goreng', '2', 'potong', 20, 'Rusak atau basi', 4000),
-    ('Nasi putih', '1', 'porsi', 19, 'Lainnya', 2000),
-    ('Roti tawar', '2', 'lembar', 18, 'Kedaluwarsa', null),
-  ];
-  return [
-    for (final (index, (name, qty, unit, day, reason, loss)) in sample.indexed)
-      WasteRecord(
-        id: index + 1,
-        name: name,
-        quantity: qty,
-        unit: unit,
-        date: DateTime(2026, 10, day),
-        reason: reason,
-        loss: loss,
-      ),
-  ];
+abstract interface class AuditStore {
+  Future<List<WasteRecord>> load();
+  Future<WasteRecord> save(WasteRecord record, {int? id});
+  Future<void> delete(int id);
 }
 
 enum ProductCategory {
@@ -211,22 +187,18 @@ class AuditProduct {
   final String packaging;
 }
 
-class AuditProductResults {
-  const AuditProductResults(this.products, {this.isOffline = false});
-
-  final List<AuditProduct> products;
-  final bool isOffline;
-}
-
 class AuditProductSearch {
-  final _cache = <(String, ProductCategory), AuditProductResults>{};
+  final _client = http.Client();
+  final _cache = <(String, ProductCategory), List<AuditProduct>>{};
 
-  Future<AuditProductResults> search(
+  void dispose() => _client.close();
+
+  Future<List<AuditProduct>> search(
     String input,
     ProductCategory category,
   ) async {
     final tokens = _tokens(input);
-    if (tokens.isEmpty) return const AuditProductResults([]);
+    if (tokens.isEmpty) return const [];
     final query = tokens.join(' ');
     final key = (query, category);
     final cached = _cache[key];
@@ -239,29 +211,32 @@ class AuditProductSearch {
       'langs': 'id,en',
       'page_size': '12',
     });
-    try {
-      final payload = jsonDecode(await platform.fetchAuditProducts(uri)) as Map;
-      final rows = payload['hits'] as List;
-      final products = <AuditProduct>[];
-      final seen = <String>{};
-      for (final row in rows.whereType<Map>()) {
-        final name = _productName(row);
-        final key = (row['code'] ?? name).toString();
-        if (name.isEmpty || !seen.add(key)) continue;
-        final brand = _asText(row['brands'])
-            .replaceAll(RegExp(r'\b[a-z]{2}:'), '');
-        products.add(AuditProduct(name, brand, _asText(row['quantity'])));
-      }
-      if (_cache.length >= 20) _cache.remove(_cache.keys.first);
-      return _cache[key] = AuditProductResults(products);
-    } catch (_) {
-      return AuditProductResults([
-        for (final (name, packaging, group) in _offline)
-          if ((category == ProductCategory.all || category == group) &&
-              tokens.every((term) => _tokens(name).contains(term)))
-            AuditProduct(name, group.label, packaging),
-      ], isOffline: true);
+    final response = await _client
+        .get(
+          uri,
+          headers: {
+            'Accept': 'application/json',
+            if (!kIsWeb) 'User-Agent': 'PandaCrumbs/1.0 (PBP Fasilkom UI)',
+          },
+        )
+        .timeout(const Duration(seconds: 8));
+    if (response.statusCode != 200) {
+      throw StateError('Open Food Facts: HTTP ${response.statusCode}');
     }
+    final payload = jsonDecode(utf8.decode(response.bodyBytes)) as Map;
+    final rows = payload['hits'] as List;
+    final products = <AuditProduct>[];
+    final seen = <String>{};
+    for (final row in rows.whereType<Map>()) {
+      final name = _productName(row);
+      final key = (row['code'] ?? name).toString();
+      if (name.isEmpty || !seen.add(key)) continue;
+      final brand = _asText(row['brands'])
+          .replaceAll(RegExp(r'\b[a-z]{2}:'), '');
+      products.add(AuditProduct(name, brand, _asText(row['quantity'])));
+    }
+    if (_cache.length >= 20) _cache.remove(_cache.keys.first);
+    return _cache[key] = products;
   }
 
   static String _productName(Map row) {
@@ -278,11 +253,4 @@ class AuditProductSearch {
     Map value => _asText(value['id'] ?? value['en'] ?? value['main']),
     _ => '',
   };
-
-  static const _offline = [
-    ('Susu UHT Full Cream', '1 liter', ProductCategory.dairy),
-    ('Susu UHT Cokelat', '250 ml', ProductCategory.dairy),
-    ('Jus jeruk kemasan', '250 ml', ProductCategory.drinks),
-    ('Biskuit gandum', '120 gram', ProductCategory.snacks),
-  ];
 }
