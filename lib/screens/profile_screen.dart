@@ -29,7 +29,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void initState() {
     super.initState();
-    final apiUser = widget.api.username.trim();
+    final apiUser = (widget.api.username ?? '').trim();
     _displayName = apiUser.isNotEmpty ? apiUser : 'Rakhel';
     _username = apiUser.isNotEmpty ? apiUser.toLowerCase() : 'rakhelpao';
   }
