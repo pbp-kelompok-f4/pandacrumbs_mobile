@@ -37,7 +37,13 @@ class _PantryItemFormScreenState extends State<PantryItemFormScreen> {
   static const _locations = ['Kulkas', 'Freezer', 'Rak Dapur'];
 
   final _form = GlobalKey<FormState>();
-  late final TextEditingController _product, _name, _quantity, _expiry, _added;
+  late final TextEditingController _product,
+      _name,
+      _quantity,
+      _expiry,
+      _added,
+      _barcode,
+      _imageUrl;
   late String _category, _unit, _location;
   DateTime? _expiresOn;
   late DateTime _addedOn;
@@ -50,6 +56,11 @@ class _PantryItemFormScreenState extends State<PantryItemFormScreen> {
     final item = widget.item;
     _product = TextEditingController(text: item?['product_name']?.toString());
     _name = TextEditingController(text: item?['name']?.toString());
+    _barcode = TextEditingController(text: item?['barcode']?.toString());
+    _imageUrl = TextEditingController(
+      text: (item?['image_url'] ?? item?['photo_url'] ?? item?['image'])
+          ?.toString(),
+    );
     _quantity = TextEditingController(
       text: item?['quantity']?.toString() ?? '',
     );
@@ -89,18 +100,24 @@ class _PantryItemFormScreenState extends State<PantryItemFormScreen> {
     _quantity.dispose();
     _expiry.dispose();
     _added.dispose();
+    _barcode.dispose();
+    _imageUrl.dispose();
     super.dispose();
   }
 
   Future<void> _pickProduct() async {
-    final name = await Navigator.push<String>(
+    final product = await Navigator.push<Map<String, dynamic>>(
       context,
       MaterialPageRoute(builder: (_) => RecipeProductPicker(api: widget.api)),
     );
-    if (name == null || !mounted) return;
+    if (product == null || !mounted) return;
     setState(() {
+      final name = product['name']?.toString() ?? '';
       _product.text = name;
       if (_name.text.trim().isEmpty) _name.text = name;
+      _barcode.text = product['barcode']?.toString() ?? '';
+      _imageUrl.text =
+          (product['image_url'] ?? product['image'])?.toString() ?? '';
     });
   }
 
@@ -141,6 +158,8 @@ class _PantryItemFormScreenState extends State<PantryItemFormScreen> {
       final id = int.tryParse(widget.item?['id']?.toString() ?? '');
       await widget.api.savePantryItem({
         'name': _name.text.trim(),
+        'barcode': _barcode.text.trim(),
+        'image_url': _imageUrl.text.trim(),
         'category': _category,
         'quantity': quantity,
         'unit': _unit,
@@ -235,6 +254,42 @@ class _PantryItemFormScreenState extends State<PantryItemFormScreen> {
                   validator: (value) => value == null || value.trim().isEmpty
                       ? 'Nama bahan wajib diisi.'
                       : null,
+                ),
+                const SizedBox(height: 4),
+                TextFormField(
+                  controller: _barcode,
+                  enabled: !_busy,
+                  keyboardType: TextInputType.number,
+                  maxLength: 80,
+                  decoration: const InputDecoration(
+                    labelText: 'Barcode (opsional)',
+                    hintText: 'Contoh: 8991234567890',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                TextFormField(
+                  controller: _imageUrl,
+                  enabled: !_busy,
+                  keyboardType: TextInputType.url,
+                  textCapitalization: TextCapitalization.none,
+                  maxLength: 500,
+                  decoration: const InputDecoration(
+                    labelText: 'URL foto (opsional)',
+                    hintText: 'https://contoh.com/foto-makanan.jpg',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (value) {
+                    final text = (value ?? '').trim();
+                    if (text.isEmpty) return null;
+                    final uri = Uri.tryParse(text);
+                    if (uri == null ||
+                        !{'http', 'https'}.contains(uri.scheme.toLowerCase()) ||
+                        uri.host.isEmpty) {
+                      return 'Masukkan URL foto HTTP atau HTTPS yang valid.';
+                    }
+                    return null;
+                  },
                 ),
                 const SizedBox(height: 4),
                 DropdownButtonFormField<String>(

@@ -53,7 +53,7 @@ class _RecipeProductPickerState extends State<RecipeProductPicker> {
       padding: const EdgeInsets.all(20),
       children: [
         const Text(
-          'Data dari Open Food Facts. Pilih nama produk lalu isi takarannya di formulir resep.',
+          'Data dari Open Food Facts. Pilih produk untuk mengisi nama, barcode, dan URL fotonya.',
         ),
         const SizedBox(height: 20),
         TextField(
@@ -114,9 +114,16 @@ class _RecipeProductPickerState extends State<RecipeProductPicker> {
           Card(
             child: ListTile(
               title: Text(product['name']?.toString() ?? ''),
-              subtitle: Text(product['category']?.toString() ?? ''),
+              subtitle: Text(
+                [
+                  if ((product['category']?.toString() ?? '').isNotEmpty)
+                    product['category'].toString(),
+                  if ((product['barcode']?.toString() ?? '').isNotEmpty)
+                    'Barcode: ${product['barcode']}',
+                ].join(' · '),
+              ),
               trailing: const Icon(Icons.add),
-              onTap: () => Navigator.pop(context, product['name']?.toString()),
+              onTap: () => Navigator.pop(context, product),
             ),
           ),
       ],

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../services/recipe_api.dart';
 import '../theme/panda_theme.dart';
@@ -102,37 +103,138 @@ class _PantryScreenState extends State<PantryScreen> {
 
   Future<void> _delete(Map<String, dynamic> item) async {
     final id = int.tryParse(item['id']?.toString() ?? '');
+    final rawQuantity = num.tryParse(item['quantity']?.toString() ?? '');
+    final available =
+        rawQuantity != null &&
+            rawQuantity > 0 &&
+            rawQuantity.toDouble() == rawQuantity.toInt().toDouble()
+        ? rawQuantity.toInt()
+        : null;
     if (id == null) {
       showPandaMessage(context, 'ID bahan tidak tersedia.');
       return;
     }
-    final confirmed = await showDialog<bool>(
+    if (available == null || available <= 0) {
+      showPandaMessage(context, 'Jumlah stok bahan tidak valid.');
+      return;
+    }
+
+    final quantityController = TextEditingController(text: '1');
+    final unit = item['unit']?.toString() ?? '';
+    final amount = await showDialog<int>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Hapus bahan?'),
-        content: Text('Hapus ${item['name'] ?? 'bahan ini'} dari pantry?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Hapus'),
-          ),
-        ],
-      ),
+      builder: (context) {
+        String? error;
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            final typedAmount = int.tryParse(quantityController.text.trim());
+            final removesAll = typedAmount == available;
+            return AlertDialog(
+              title: const Text('Hapus jumlah stok'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${item['name'] ?? 'Bahan ini'} · tersedia $available $unit',
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Jika jumlah yang dihapus sama dengan stok, bahan akan dihapus seluruhnya.',
+                    style: TextStyle(color: PandaColors.muted, fontSize: 13),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: quantityController,
+                    autofocus: true,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: InputDecoration(
+                      labelText: 'Jumlah yang dihapus ($unit)',
+                      border: const OutlineInputBorder(),
+                      errorText: error,
+                    ),
+                    onChanged: (_) => setDialogState(() => error = null),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Batal'),
+                ),
+                FilledButton(
+                  onPressed: () {
+                    final entered = int.tryParse(
+                      quantityController.text.trim(),
+                    );
+                    if (entered == null || entered <= 0) {
+                      setDialogState(
+                        () => error = 'Masukkan jumlah di atas 0.',
+                      );
+                      return;
+                    }
+                    if (entered > available) {
+                      setDialogState(
+                        () => error = 'Jumlah melebihi stok yang tersedia.',
+                      );
+                      return;
+                    }
+                    Navigator.pop(context, entered);
+                  },
+                  child: Text(removesAll ? 'Hapus semua' : 'Hapus jumlah'),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
-    if (confirmed != true || !mounted) return;
+    quantityController.dispose();
+    if (amount == null || !mounted) return;
     try {
-      await widget.api.deletePantryItem(id);
+      if (amount == available) {
+        await widget.api.deletePantryItem(id);
+      } else {
+        await widget.api.savePantryItem({
+          'name': item['name']?.toString() ?? '',
+          'barcode': item['barcode']?.toString() ?? '',
+          'image_url':
+              (item['image_url'] ?? item['photo_url'] ?? item['image'])
+                  ?.toString() ??
+              '',
+          'category':
+              (item['category'] ?? item['food_type'])?.toString() ?? 'Lainnya',
+          'quantity': available - amount,
+          'unit': unit,
+          'location':
+              (item['location'] ?? item['storage_location'])?.toString() ??
+              'Rak Dapur',
+          'expires_on': _dateForForm(item['expires_on'] ?? item['expiry_date']),
+          'stored_on': _dateForForm(item['stored_on'] ?? item['added_on']),
+        }, id: id);
+      }
       if (mounted) {
         await _load();
-        if (mounted) showPandaMessage(context, 'Bahan berhasil dihapus.');
+        if (mounted) {
+          showPandaMessage(
+            context,
+            amount == available
+                ? 'Bahan berhasil dihapus.'
+                : 'Stok berhasil dikurangi $amount $unit.',
+          );
+        }
       }
     } catch (e) {
       if (mounted) showPandaMessage(context, e.toString());
     }
+  }
+
+  String _dateForForm(dynamic value) {
+    final text = value?.toString() ?? '';
+    if (text.isNotEmpty && text != 'null') return text.split('T').first;
+    final now = DateTime.now();
+    return '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
   }
 
   @override
@@ -300,6 +402,7 @@ class _PantryItemCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final quantity = item['quantity']?.toString() ?? '—';
     final unit = item['unit']?.toString() ?? '';
+    final imageUrl = _firstValue(['image_url', 'photo_url', 'image'], '');
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 10, 14),
       decoration: BoxDecoration(
@@ -312,6 +415,28 @@ class _PantryItemCard extends StatelessWidget {
         children: [
           Row(
             children: [
+              if (imageUrl.isNotEmpty) ...[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.network(
+                    imageUrl,
+                    width: 64,
+                    height: 64,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) => Container(
+                      width: 64,
+                      height: 64,
+                      color: PandaColors.sagePale,
+                      alignment: Alignment.center,
+                      child: const Icon(
+                        Icons.broken_image_outlined,
+                        color: PandaColors.muted,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+              ],
               Expanded(
                 child: Text(
                   _firstValue(['name'], 'Bahan makanan'),
@@ -329,13 +454,14 @@ class _PantryItemCard extends StatelessWidget {
                 icon: const Icon(Icons.edit_outlined),
               ),
               IconButton(
-                tooltip: 'Hapus bahan',
+                tooltip: 'Kurangi atau hapus stok',
                 onPressed: onDelete,
                 icon: const Icon(Icons.delete_outline),
                 color: PandaColors.terracotta,
               ),
             ],
           ),
+          if (imageUrl.isNotEmpty) const SizedBox(height: 12),
           Wrap(
             spacing: 8,
             runSpacing: 6,
