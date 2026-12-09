@@ -19,6 +19,8 @@ class CommunityOffer {
     required this.donorUsername,
     required this.isOwner,
     required this.claimsCount,
+    this.latitude,
+    this.longitude,
   });
 
   final int id;
@@ -34,6 +36,10 @@ class CommunityOffer {
   final String donorUsername;
   final bool isOwner;
   final int claimsCount;
+  final double? latitude;
+  final double? longitude;
+
+  bool get hasCoordinates => latitude != null && longitude != null;
 
   bool get isExpired => pickupDeadline.isBefore(DateTime.now());
 
@@ -115,6 +121,8 @@ class CommunityOffer {
       donorUsername: donor,
       isOwner: inferredOwner,
       claimsCount: _parseInt(json['claims_count'], 0),
+      latitude: _parseDouble(json['latitude']),
+      longitude: _parseDouble(json['longitude']),
     );
   }
 
@@ -123,6 +131,13 @@ class CommunityOffer {
     if (value is num) return value.toInt();
     if (value is String) return int.tryParse(value) ?? fallback;
     return fallback;
+  }
+
+  static double? _parseDouble(dynamic value) {
+    if (value == null) return null;
+    if (value is num) return value.toDouble();
+    if (value is String) return double.tryParse(value);
+    return null;
   }
 }
 

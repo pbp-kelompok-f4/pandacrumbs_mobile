@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:pbp_django_auth/pbp_django_auth.dart';
 import 'package:provider/provider.dart';
 
@@ -620,7 +622,9 @@ class _CommunityOfferCard extends StatelessWidget {
               const SizedBox(height: 6),
               _InfoLine(
                 icon: Icons.location_on_outlined,
-                text: offer.pickupLocation,
+                text: offer.hasCoordinates
+                    ? '${offer.pickupLocation} (Pin peta tersedia)'
+                    : offer.pickupLocation,
               ),
               const SizedBox(height: 6),
               _InfoLine(
@@ -738,10 +742,7 @@ class _InfoLine extends StatelessWidget {
             text,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 12,
-              color: PandaColors.ink,
-            ),
+            style: const TextStyle(fontSize: 12, color: PandaColors.ink),
           ),
         ),
       ],
@@ -924,6 +925,48 @@ class _OfferDetailSheetState extends State<_OfferDetailSheet> {
                   ],
                 ),
               ),
+              if (offer.hasCoordinates) ...[
+                const SizedBox(height: 14),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: SizedBox(
+                    height: 170,
+                    child: FlutterMap(
+                      options: MapOptions(
+                        initialCenter: LatLng(offer.latitude!, offer.longitude!),
+                        initialZoom: 15.5,
+                      ),
+                      children: [
+                        TileLayer(
+                          urlTemplate:
+                              'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                          userAgentPackageName: 'com.pandacrumbs.mobile',
+                        ),
+                        MarkerLayer(
+                          markers: [
+                            Marker(
+                              point: LatLng(offer.latitude!, offer.longitude!),
+                              width: 40,
+                              height: 40,
+                              alignment: Alignment.topCenter,
+                              child: const Icon(
+                                Icons.location_pin,
+                                color: PandaColors.terracotta,
+                                size: 40,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Koordinat pin: ${offer.latitude!.toStringAsFixed(6)}, ${offer.longitude!.toStringAsFixed(6)}',
+                  style: const TextStyle(fontSize: 11, color: PandaColors.muted),
+                ),
+              ],
               if (offer.isAvailable && !offer.isOwner) ...[
                 const SizedBox(height: 18),
                 const Text(
@@ -1089,7 +1132,10 @@ class _CommunityOfferFormState extends State<_CommunityOfferForm> {
   late final TextEditingController _contactController;
   late String _category;
   late DateTime _deadline;
+  LatLng? _pickedPoint;
   bool _saving = false;
+
+  static const _defaultMapCenter = LatLng(-6.3646, 106.8286);
 
   static const _categories = <String>[
     'Makanan Siap Santap',
@@ -1123,6 +1169,9 @@ class _CommunityOfferFormState extends State<_CommunityOfferForm> {
         : _categories.first;
     _deadline =
         initial?.pickupDeadline ?? DateTime.now().add(const Duration(hours: 6));
+    if (initial?.latitude != null && initial?.longitude != null) {
+      _pickedPoint = LatLng(initial!.latitude!, initial.longitude!);
+    }
   }
 
   @override
@@ -1174,6 +1223,12 @@ class _CommunityOfferFormState extends State<_CommunityOfferForm> {
       'pickup_location': _locationController.text.trim(),
       'contact_info': _contactController.text.trim(),
       'pickup_deadline': _deadline.toUtc().toIso8601String(),
+      'latitude': _pickedPoint != null
+          ? double.parse(_pickedPoint!.latitude.toStringAsFixed(6))
+          : null,
+      'longitude': _pickedPoint != null
+          ? double.parse(_pickedPoint!.longitude.toStringAsFixed(6))
+          : null,
     };
 
     setState(() => _saving = true);
@@ -1287,6 +1342,80 @@ class _CommunityOfferFormState extends State<_CommunityOfferForm> {
               validator: (v) => v == null || v.trim().isEmpty
                   ? 'Titik pengambilan wajib diisi.'
                   : null,
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Pin Lokasi di Peta (opsional)',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: PandaColors.oliveDark,
+                    ),
+                  ),
+                ),
+                if (_pickedPoint != null)
+                  TextButton(
+                    onPressed: () => setState(() => _pickedPoint = null),
+                    style: TextButton.styleFrom(
+                      foregroundColor: PandaColors.terracottaDark,
+                      padding: EdgeInsets.zero,
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      textStyle: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    child: const Text('Hapus pin'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: SizedBox(
+                height: 195,
+                child: FlutterMap(
+                  options: MapOptions(
+                    initialCenter: _pickedPoint ?? _defaultMapCenter,
+                    initialZoom: 15,
+                    onTap: (_, point) => setState(() => _pickedPoint = point),
+                  ),
+                  children: [
+                    TileLayer(
+                      urlTemplate:
+                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      userAgentPackageName: 'com.pandacrumbs.mobile',
+                    ),
+                    if (_pickedPoint != null)
+                      MarkerLayer(
+                        markers: [
+                          Marker(
+                            point: _pickedPoint!,
+                            width: 40,
+                            height: 40,
+                            alignment: Alignment.topCenter,
+                            child: const Icon(
+                              Icons.location_pin,
+                              color: PandaColors.terracotta,
+                              size: 40,
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              _pickedPoint != null
+                  ? 'Pin terpilih: ${_pickedPoint!.latitude.toStringAsFixed(6)}, ${_pickedPoint!.longitude.toStringAsFixed(6)}'
+                  : 'Ketuk area peta untuk memasang titik jemput.',
+              style: const TextStyle(fontSize: 11, color: PandaColors.muted),
             ),
             const SizedBox(height: 14),
             TextFormField(
