@@ -54,6 +54,7 @@ class CommunityOffer {
       case 'AVAILABLE':
       case 'TERSEDIA':
         return remainingPortions > 0 ? 'Tersedia' : 'Habis diklaim';
+      case 'FULLY_CLAIMED':
       case 'CLAIMED':
       case 'DIKLAIM':
         return 'Habis diklaim';
@@ -175,6 +176,26 @@ class CommunityApiService {
     };
   }
 
+  static String _extractErrorMessage(dynamic response, String fallback) {
+    if (response is Map) {
+      if (response['detail'] != null) {
+        return response['detail'].toString();
+      }
+      final messages = <String>[];
+      response.forEach((key, value) {
+        if (value is List && value.isNotEmpty) {
+          messages.add('$key: ${value.join(', ')}');
+        } else if (value != null && key != 'status') {
+          messages.add('$key: $value');
+        }
+      });
+      if (messages.isNotEmpty) {
+        return messages.join('\n');
+      }
+    }
+    return fallback;
+  }
+
   static Future<List<CommunityOffer>> fetchOffers(CookieRequest request) async {
     final response = await request.get('$_baseEndpoint/');
     final currentUsername = request.jsonData['username']?.toString();
@@ -231,8 +252,10 @@ class CommunityApiService {
       '$_baseEndpoint/',
       jsonEncode(payload),
     );
-    if (response is Map && response['detail'] != null && response['id'] == null) {
-      throw Exception(response['detail'].toString());
+    if (response is! Map || response['id'] == null) {
+      throw Exception(
+        _extractErrorMessage(response, 'Gagal membuat penawaran makanan.'),
+      );
     }
   }
 
@@ -275,11 +298,10 @@ class CommunityApiService {
         'note': note,
       }),
     );
-    if (response is Map &&
-        response['detail'] != null &&
-        response['status'] != true &&
-        response['id'] == null) {
-      throw Exception(response['detail'].toString());
+    if (response is! Map || response['id'] == null) {
+      throw Exception(
+        _extractErrorMessage(response, 'Gagal mengklaim penawaran makanan.'),
+      );
     }
   }
 }

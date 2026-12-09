@@ -1093,9 +1093,9 @@ class _CommunityOfferFormState extends State<_CommunityOfferForm> {
 
   static const _categories = <String>[
     'Makanan Siap Santap',
-    'Bahan Segar',
-    'Roti & Kue',
-    'Makanan Kemasan',
+    'Bahan Pokok',
+    'Roti dan Kue',
+    'Buah dan Sayur',
     'Minuman',
     'Lainnya',
   ];
@@ -1173,7 +1173,7 @@ class _CommunityOfferFormState extends State<_CommunityOfferForm> {
       'portions': portions,
       'pickup_location': _locationController.text.trim(),
       'contact_info': _contactController.text.trim(),
-      'pickup_deadline': _deadline.toIso8601String(),
+      'pickup_deadline': _deadline.toUtc().toIso8601String(),
     };
 
     setState(() => _saving = true);
@@ -1270,9 +1270,12 @@ class _CommunityOfferFormState extends State<_CommunityOfferForm> {
               controller: _descriptionController,
               maxLines: 3,
               decoration: _formDecoration(
-                'Deskripsi kondisi makanan',
+                'Deskripsi kondisi makanan *',
                 'Contoh: Baru dimasak sore ini, kemasan tertutup rapat',
               ),
+              validator: (v) => v == null || v.trim().isEmpty
+                  ? 'Deskripsi kondisi makanan wajib diisi.'
+                  : null,
             ),
             const SizedBox(height: 14),
             TextFormField(
