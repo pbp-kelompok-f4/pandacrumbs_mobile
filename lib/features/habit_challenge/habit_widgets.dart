@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../theme/panda_theme.dart';
+
 const habitBackground = Color(0xFFF4F2EC);
 const habitClay = Color(0xFFB77D5E);
 const habitSage = Color(0xFFD4DBC0);
@@ -7,8 +9,19 @@ const habitOlive = Color(0xFF758460);
 const habitMuted = Color(0xFF746F68);
 const habitInk = Color(0xFF2B2322);
 const habitGradient = LinearGradient(colors: [habitClay, habitSage]);
-const habitHeading = TextStyle(fontFamily: 'Gloock', fontSize: 28);
-const habitSection = TextStyle(fontFamily: 'Gloock', fontSize: 23);
+const habitHeading = TextStyle(
+  fontFamily: 'Gloock',
+  fontSize: 28,
+  height: 1.12,
+  letterSpacing: -0.45,
+  color: habitInk,
+);
+const habitSection = TextStyle(
+  fontFamily: 'Gloock',
+  fontSize: 22,
+  height: 1.15,
+  color: habitInk,
+);
 const habitDetail = TextStyle(color: habitMuted, fontSize: 12);
 const habitPoints = TextStyle(
   color: habitOlive,
@@ -71,39 +84,33 @@ class HabitPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x22000000),
-            blurRadius: 9,
-            offset: Offset(0, 5),
-          ),
-        ],
+        color: PandaColors.paper,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: PandaColors.line),
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(18),
         child: ColoredBox(
-          color: const Color(0xFFF9F5F0),
+          color: PandaColors.paper,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (title != null)
                 Container(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 15,
-                    vertical: 10,
+                  constraints: const BoxConstraints(minHeight: 44),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                  decoration: const BoxDecoration(
+                    border: Border(bottom: BorderSide(color: PandaColors.line)),
                   ),
-                  decoration: const BoxDecoration(gradient: habitGradient),
                   child: Row(
                     children: [
                       Expanded(
                         child: Text(
                           title!,
                           style: const TextStyle(
-                            color: Colors.white,
+                            color: PandaColors.ink,
                             fontSize: 16,
-                            fontWeight: FontWeight.bold,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),

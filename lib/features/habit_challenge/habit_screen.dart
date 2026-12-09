@@ -149,12 +149,11 @@ class _HabitState extends State<HabitScreen> {
           children: [
             header(history),
             HabitPanel(
-              child: Container(
+              child: Padding(
                 padding: const EdgeInsets.all(16),
-                decoration: const BoxDecoration(gradient: habitGradient),
                 child: Row(
                   children: [
-                    Image.asset('assets/images/pantry_mascot.png', width: 90),
+                    Image.asset('assets/images/pao_panda.png', width: 90),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(

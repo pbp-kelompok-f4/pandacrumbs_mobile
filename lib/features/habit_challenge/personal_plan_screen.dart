@@ -33,8 +33,12 @@ class _PlanState extends State<PersonalPlanScreen> {
               ),
             ) ==
             true &&
-        mounted)
+        mounted) {
       refresh();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Rencana pribadi berhasil disimpan.')),
+      );
+    }
   }
 
   Future<void> remove(HabitRow plan) async {
@@ -200,7 +204,9 @@ class _EditorState extends State<_PlanEditor> {
           'starts_on',
           'ends_on',
         ])
-          k: data[k],
+          k: k == 'target_days'
+              ? (int.tryParse('${data[k]}') ?? 7)
+              : data[k],
       });
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
