@@ -25,13 +25,45 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String _bio = 'Menjaga kebiasaan baik setiap hari.';
   bool _warmTheme = true;
   bool _dailyReminder = true;
+  int _points = 0;
+  int _streak = 0;
+  int _completedCount = 0;
 
   @override
   void initState() {
     super.initState();
+    _syncFromApi();
+  }
+
+  void _syncFromApi() {
     final apiUser = (widget.api.username ?? '').trim();
-    _displayName = apiUser.isNotEmpty ? apiUser : 'Rakhel';
-    _username = apiUser.isNotEmpty ? apiUser.toLowerCase() : 'rakhelpao';
+    _displayName = apiUser.isNotEmpty ? apiUser : 'Tamu';
+    _username = apiUser.isNotEmpty ? apiUser.toLowerCase() : 'belum_masuk';
+    if (widget.api.loggedIn) {
+      widget.api.history().then((rows) {
+        if (!mounted) return;
+        final totalPoints = rows.fold<int>(
+          0,
+          (sum, h) => sum + ((h['points'] as int?) ?? 0),
+        );
+        final days = rows.map((h) => '${h['completed_on']}').toSet();
+        var streak = 0;
+        var cursor = DateTime.now();
+        while (days.contains(cursor.toIso8601String().substring(0, 10))) {
+          streak++;
+          cursor = cursor.subtract(const Duration(days: 1));
+        }
+        setState(() {
+          _points = totalPoints;
+          _streak = streak;
+          _completedCount = rows.length;
+        });
+      }).catchError((_) {});
+    } else {
+      _points = 0;
+      _streak = 0;
+      _completedCount = 0;
+    }
   }
 
   Future<void> _openEditProfile() async {
@@ -202,6 +234,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 displayName: _displayName,
                 username: _username,
                 bio: _bio,
+                points: _points,
+                streak: _streak,
+                completedCount: _completedCount,
                 onEditTap: _openEditProfile,
               ),
               const SizedBox(height: 22),
@@ -253,12 +288,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 iconBg: PandaColors.sagePale,
                 iconColor: PandaColors.oliveDark,
                 title: 'Pengaturan akun',
-                onTap: () => Navigator.push<void>(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => AccountScreen(api: widget.api),
-                  ),
-                ),
+                onTap: () async {
+                  await Navigator.push<void>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => AccountScreen(api: widget.api),
+                    ),
+                  );
+                  if (mounted) setState(_syncFromApi);
+                },
               ),
               _ProfileMenuTile(
                 icon: Icons.help_outline_rounded,
@@ -322,12 +360,18 @@ class _ProfileHeroCard extends StatelessWidget {
     required this.displayName,
     required this.username,
     required this.bio,
+    required this.points,
+    required this.streak,
+    required this.completedCount,
     required this.onEditTap,
   });
 
   final String displayName;
   final String username;
   final String bio;
+  final int points;
+  final int streak;
+  final int completedCount;
   final VoidCallback onEditTap;
 
   @override
@@ -442,31 +486,31 @@ class _ProfileHeroCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
-          const Row(
+          Row(
             children: [
               Expanded(
                 child: _StatPill(
                   icon: Icons.auto_awesome_rounded,
                   iconColor: PandaColors.olive,
-                  value: '120',
+                  value: '$points',
                   label: 'poin',
                 ),
               ),
-              SizedBox(width: 8),
+              const SizedBox(width: 8),
               Expanded(
                 child: _StatPill(
                   icon: Icons.local_fire_department_rounded,
                   iconColor: PandaColors.terracotta,
-                  value: '3 hari',
+                  value: '$streak hari',
                   label: 'streak',
                 ),
               ),
-              SizedBox(width: 8),
+              const SizedBox(width: 8),
               Expanded(
                 child: _StatPill(
                   icon: Icons.check_rounded,
                   iconColor: PandaColors.oliveDark,
-                  value: '7',
+                  value: '$completedCount',
                   label: 'tantangan\nselesai',
                 ),
               ),
