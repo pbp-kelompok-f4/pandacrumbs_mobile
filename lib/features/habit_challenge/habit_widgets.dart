@@ -30,9 +30,14 @@ const habitPoints = TextStyle(
 );
 
 class HabitPage extends StatelessWidget {
-  const HabitPage({super.key, required this.children});
+  const HabitPage({
+    super.key,
+    required this.children,
+    this.backgroundColor = habitBackground,
+  });
 
   final List<Widget> children;
+  final Color backgroundColor;
 
   @override
   Widget build(BuildContext context) {
@@ -52,7 +57,7 @@ class HabitPage extends StatelessWidget {
         ),
       ),
       child: ColoredBox(
-        color: habitBackground,
+        color: backgroundColor,
         child: SafeArea(
           bottom: false,
           child: SizedBox.expand(

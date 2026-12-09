@@ -10,7 +10,6 @@ abstract final class AuditStyle {
   static const olive = Color(0xFF405638);
   static const forest = Color(0xFF284231);
   static const greenBorder = Color(0xFFA9B993);
-  static const coral = Color(0xFFDF7855);
   static const orangeInk = Color(0xFF923D28);
   static const cream = PandaColors.cream;
 
@@ -27,14 +26,9 @@ abstract final class AuditStyle {
   ];
   static const ranking = [Color(0xFFFFFBF1), Color(0xFFF9E8BB)];
   static const greenButton = [Color(0xFFFFFEFA), Color(0xFFE8F0D9)];
-  static const selectedButton = [Color(0xFF506746), Color(0xFF384C32)];
   static const inactiveButton = [Color(0xFFFFFEFA), Color(0xFFF5ECDD)];
   static const tray = [Color(0xFFFAF6EE), Color(0xFFEEECDD)];
   static const search = [Color(0xFFFFFEFA), Color(0xFFF8F8EE)];
-  static const coralButton = [Color(0xFFF1A482), Color(0xFFDF7855)];
-  static const addButton = [Color(0xFFFFFEFA), Color(0xFFFAE3D4)];
-  static const deleteButton = [Color(0xFFFFF5EE), Color(0xFFF6D8C7)];
-  static const dangerButton = [Color(0xFFA94B37), Color(0xFF913229)];
   static const bars = [Color(0xFFD75C38), Color(0xFFEFA54F)];
 
   static TextStyle text(double size, {Color color = ink, bool bold = false}) =>
@@ -78,78 +72,98 @@ abstract final class AuditStyle {
     BoxShadow(color: Color(0x26000000), offset: Offset(0, 3), blurRadius: 4),
     BoxShadow(color: Color(0x125E3A1A), offset: Offset(0, 6), blurRadius: 12),
   ];
-
-  static const buttonShadow = [
-    BoxShadow(color: Color(0x20685231), offset: Offset(0, 2), blurRadius: 4),
-  ];
 }
+
+enum AuditButtonTone { neutral, add, primary, selected, delete, danger }
 
 class AuditPill extends StatelessWidget {
   const AuditPill(
     this.label, {
     super.key,
     this.onTap,
-    this.colors = AuditStyle.greenButton,
-    this.border,
-    this.ink = AuditStyle.forest,
+    this.tone = AuditButtonTone.neutral,
+    this.icon,
     this.minimumHeight = 44,
-    this.borderWidth = 1,
     this.fontSize = 13,
-    this.shadow = false,
     this.selected,
   });
 
   final String label;
   final VoidCallback? onTap;
-  final List<Color> colors;
-  final Color? border;
-  final Color ink;
-  final double minimumHeight, borderWidth, fontSize;
-  final bool shadow;
+  final AuditButtonTone tone;
+  final IconData? icon;
+  final double minimumHeight, fontSize;
   final bool? selected;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    selected: selected,
-    enabled: onTap != null,
-    child: Opacity(
-      opacity: onTap == null && selected == null ? .58 : 1,
-      child: DecoratedBox(
-        decoration: AuditStyle.surface(
-          colors,
-          radius: 28,
-          border: border,
-          borderWidth: borderWidth,
-          shadows: shadow ? AuditStyle.buttonShadow : const [],
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(28),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: minimumHeight),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                child: Center(
-                  heightFactor: 1,
-                  child: Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    style: AuditStyle.text(fontSize, color: ink, bold: true),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final (background, foreground, side) = switch (tone) {
+      AuditButtonTone.neutral => (
+        selected == true ? PandaColors.sage : PandaColors.paper,
+        PandaColors.oliveDark,
+        const BorderSide(color: PandaColors.line),
       ),
-    ),
-  );
+      AuditButtonTone.add => (
+        PandaColors.paper,
+        AuditStyle.orangeInk,
+        const BorderSide(color: PandaColors.terracotta, width: 2),
+      ),
+      AuditButtonTone.primary => (
+        PandaColors.terracotta,
+        PandaColors.ink,
+        null,
+      ),
+      AuditButtonTone.selected => (
+        PandaColors.terracotta,
+        PandaColors.ink,
+        null,
+      ),
+      AuditButtonTone.delete => (
+        PandaColors.warmCard,
+        AuditStyle.orangeInk,
+        const BorderSide(color: Color(0xFFE8C5B7)),
+      ),
+      AuditButtonTone.danger => (scheme.error, scheme.onError, null),
+    };
+    final style = FilledButton.styleFrom(
+      backgroundColor: background,
+      foregroundColor: foreground,
+      disabledBackgroundColor: selected == true
+          ? background
+          : PandaColors.sagePale,
+      disabledForegroundColor: selected == true
+          ? foreground
+          : PandaColors.muted,
+      side: side,
+      shape: const StadiumBorder(),
+      minimumSize: Size(0, minimumHeight),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      textStyle: TextStyle(
+        fontFamily: 'Inter',
+        fontSize: fontSize,
+        fontWeight: FontWeight.w600,
+      ),
+    );
+    final text = Text(label, textAlign: TextAlign.center);
+    final content = icon == null
+        ? text
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: fontSize + 3),
+              const SizedBox(width: 5),
+              Flexible(child: text),
+            ],
+          );
+
+    return Semantics(
+      selected: selected,
+      child: side == null
+          ? FilledButton(onPressed: onTap, style: style, child: content)
+          : OutlinedButton(onPressed: onTap, style: style, child: content),
+    );
+  }
 }
 
 class AuditActionBar extends StatelessWidget {
@@ -178,7 +192,7 @@ class AuditActionBar extends StatelessWidget {
           constraints: const BoxConstraints(maxWidth: 620),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 9, 16, 9),
-            child: child,
+            child: SizedBox(width: double.infinity, child: child),
           ),
         ),
       ),
@@ -187,10 +201,9 @@ class AuditActionBar extends StatelessWidget {
 }
 
 class AuditBackdrop extends StatelessWidget {
-  const AuditBackdrop({super.key, required this.child, this.summary = false});
+  const AuditBackdrop({super.key, required this.child});
 
   final Widget child;
-  final bool summary;
 
   @override
   Widget build(BuildContext context) => Stack(
@@ -207,18 +220,8 @@ class AuditBackdrop extends StatelessWidget {
                 width: 620,
                 child: Stack(
                   clipBehavior: Clip.none,
-                  children: [
-                    Positioned(
-                      left: 0,
-                      top: summary ? -10 : -18,
-                      child: const _PatternTile(),
-                    ),
-                    if (summary)
-                      const Positioned(
-                        left: 0,
-                        top: 470,
-                        child: _PatternTile(),
-                      ),
+                  children: const [
+                    Positioned(left: 0, top: -18, child: _PatternTile()),
                   ],
                 ),
               ),

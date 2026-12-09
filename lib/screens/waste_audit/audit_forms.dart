@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../services/recipe_api.dart';
 import '../../widgets/panda_chrome.dart';
-import '../account_screen.dart';
 import 'audit_data.dart';
 import 'audit_style.dart';
 
@@ -10,11 +9,13 @@ class AuditRecordForm extends StatefulWidget {
   const AuditRecordForm({
     super.key,
     required this.api,
+    required this.onProfileTap,
     this.record,
     required this.onSave,
   });
 
   final RecipeApi api;
+  final VoidCallback onProfileTap;
   final WasteRecord? record;
   final Future<void> Function(WasteRecord) onSave;
 
@@ -59,8 +60,11 @@ class _AuditRecordFormState extends State<AuditRecordForm> {
     FocusManager.instance.primaryFocus?.unfocus();
     final product = await Navigator.of(context).push<AuditProduct>(
       MaterialPageRoute(
-        builder: (_) =>
-            _AuditProductPage(api: widget.api, sessionUser: _sessionUser),
+        builder: (_) => _AuditProductPage(
+          api: widget.api,
+          sessionUser: _sessionUser,
+          onProfileTap: widget.onProfileTap,
+        ),
       ),
     );
     if (mounted && product != null) _name.text = product.name;
@@ -116,6 +120,9 @@ class _AuditRecordFormState extends State<AuditRecordForm> {
       child: _AuditPage(
         api: widget.api,
         sessionUser: _sessionUser,
+        onProfileTap: () {
+          if (!_saving) widget.onProfileTap();
+        },
         actionBar: AuditActionBar(
           includeBottomInset: true,
           child: AuditPill(
@@ -126,12 +133,9 @@ class _AuditRecordFormState extends State<AuditRecordForm> {
                 : 'Simpan catatan',
             key: const ValueKey('audit-save'),
             onTap: _saving ? null : _save,
-            colors: AuditStyle.coralButton,
-            ink: const Color(0xFF372017),
-            border: const Color(0xFFCE6746),
-            minimumHeight: 48,
+            tone: AuditButtonTone.primary,
+            minimumHeight: 50,
             fontSize: 14,
-            shadow: true,
           ),
         ),
         children: [
@@ -392,7 +396,6 @@ class _AuditFilterSheetState extends State<AuditFilterSheet> {
                     child: AuditPill(
                       'Reset',
                       onTap: () => Navigator.pop(context, const AuditFilters()),
-                      border: AuditStyle.greenBorder,
                       minimumHeight: 48,
                       fontSize: 14,
                     ),
@@ -412,9 +415,7 @@ class _AuditFilterSheetState extends State<AuditFilterSheet> {
                               ),
                             )
                           : null,
-                      colors: AuditStyle.coralButton,
-                      ink: const Color(0xFF372017),
-                      border: const Color(0xFFCE6746),
+                      tone: AuditButtonTone.primary,
                       minimumHeight: 48,
                       fontSize: 14,
                     ),
@@ -465,7 +466,6 @@ class AuditDeleteDialog extends StatelessWidget {
                   child: AuditPill(
                     'Batal',
                     onTap: () => Navigator.pop(context, false),
-                    border: AuditStyle.greenBorder,
                     minimumHeight: 48,
                     fontSize: 14,
                   ),
@@ -475,9 +475,7 @@ class AuditDeleteDialog extends StatelessWidget {
                   child: AuditPill(
                     'Hapus catatan',
                     onTap: () => Navigator.pop(context, true),
-                    colors: AuditStyle.dangerButton,
-                    ink: Colors.white,
-                    border: const Color(0xFF96392F),
+                    tone: AuditButtonTone.danger,
                     minimumHeight: 48,
                     fontSize: 14,
                   ),
@@ -492,10 +490,15 @@ class AuditDeleteDialog extends StatelessWidget {
 }
 
 class _AuditProductPage extends StatefulWidget {
-  const _AuditProductPage({required this.api, required this.sessionUser});
+  const _AuditProductPage({
+    required this.api,
+    required this.sessionUser,
+    required this.onProfileTap,
+  });
 
   final RecipeApi api;
   final String? sessionUser;
+  final VoidCallback onProfileTap;
 
   @override
   State<_AuditProductPage> createState() => _AuditProductPageState();
@@ -551,6 +554,7 @@ class _AuditProductPageState extends State<_AuditProductPage> {
     return _AuditPage(
       api: widget.api,
       sessionUser: widget.sessionUser,
+      onProfileTap: widget.onProfileTap,
       children: [
         const _AuditBack(),
         const SizedBox(height: 14),
@@ -584,18 +588,10 @@ class _AuditProductPageState extends State<_AuditProductPage> {
           runSpacing: 6,
           children: [
             for (final category in ProductCategory.values)
-              IntrinsicWidth(
-                child: AuditPill(
-                  category.label,
-                  selected: category == _category,
-                  onTap: () => _selectCategory(category),
-                  colors: category == _category
-                      ? AuditStyle.greenButton
-                      : AuditStyle.inactiveButton,
-                  border: category == _category
-                      ? AuditStyle.greenBorder
-                      : const Color(0xFFD9CCAB),
-                ),
+              ChoiceChip(
+                label: Text(category.label),
+                selected: category == _category,
+                onSelected: (_) => _selectCategory(category),
               ),
           ],
         ),
@@ -670,10 +666,7 @@ class _AuditProductPageState extends State<_AuditProductPage> {
                     AuditPill(
                       'Pilih produk',
                       onTap: () => Navigator.pop(context, product),
-                      colors: AuditStyle.coralButton,
-                      ink: const Color(0xFF372017),
-                      border: const Color(0xFFCE6746),
-                      shadow: true,
+                      tone: AuditButtonTone.primary,
                     ),
                   ],
                 ),
@@ -689,12 +682,14 @@ class _AuditPage extends StatelessWidget {
   const _AuditPage({
     required this.api,
     required this.sessionUser,
+    required this.onProfileTap,
     required this.children,
     this.actionBar,
   });
 
   final RecipeApi api;
   final String? sessionUser;
+  final VoidCallback onProfileTap;
   final List<Widget> children;
   final Widget? actionBar;
 
@@ -705,17 +700,7 @@ class _AuditPage extends StatelessWidget {
       final signedIn = api.loggedIn && api.username == sessionUser;
       return Scaffold(
         backgroundColor: AuditStyle.cream,
-        appBar: PandaAppBar(
-          onProfileTap: () async {
-            await Navigator.of(context).push<void>(
-              MaterialPageRoute(builder: (_) => AccountScreen(api: api)),
-            );
-            if (context.mounted &&
-                (!api.loggedIn || api.username != sessionUser)) {
-              Navigator.of(context).maybePop();
-            }
-          },
-        ),
+        appBar: PandaAppBar(onProfileTap: onProfileTap),
         bottomNavigationBar: signedIn ? actionBar : null,
         body: AuditBackdrop(
           child: SingleChildScrollView(
@@ -760,9 +745,9 @@ class _AuditBack extends StatelessWidget {
     child: SizedBox(
       width: 106,
       child: AuditPill(
-        '‹  Kembali',
+        'Kembali',
+        icon: Icons.chevron_left,
         onTap: enabled ? () => Navigator.maybePop(context) : null,
-        border: AuditStyle.greenBorder,
         minimumHeight: 44,
       ),
     ),

@@ -2,13 +2,26 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:pandacrumbs_mobile/main.dart';
 import 'package:pandacrumbs_mobile/services/recipe_api.dart';
+import 'package:pandacrumbs_mobile/widgets/panda_module_backdrop.dart';
 
+import 'recipe_api_test.dart' show MemoryCookies;
 import 'recipe_screen_test.dart' show RecipeServer;
 
+class _GateCookies extends MemoryCookies {
+  @override
+  Future<dynamic> get(String url) async => [];
+}
+
 class _GateApi extends RecipeServer {
-  _GateApi({super.signedIn, this.restoration});
+  _GateApi({bool signedIn = true, this.restoration})
+    : super.withCookies(
+        _GateCookies()..loggedIn = signedIn,
+        client: MockClient((_) async => http.Response('[]', 200)),
+      );
 
   final Future<void>? restoration;
   String? registeredUsername;
@@ -39,7 +52,42 @@ class _GateApi extends RecipeServer {
   }
 }
 
+void _reduceMotion(WidgetTester tester) {
+  tester.platformDispatcher.accessibilityFeaturesTestValue =
+      const FakeAccessibilityFeatures(disableAnimations: true);
+  addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+}
+
 void main() {
+  testWidgets('shared module wallpaper moves and respects reduced motion', (
+    tester,
+  ) async {
+    Widget mount({required bool reduceMotion}) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: MediaQuery(
+        data: MediaQueryData(disableAnimations: reduceMotion),
+        child: const PandaModuleBackdrop(child: SizedBox.expand()),
+      ),
+    );
+
+    double tileY() => tester
+        .widget<Transform>(find.byType(Transform))
+        .transform
+        .getTranslation()
+        .y;
+
+    await tester.pumpWidget(mount(reduceMotion: false));
+    await tester.pump();
+    final initialY = tileY();
+    await tester.pump(const Duration(seconds: 3));
+    expect(tileY(), lessThan(initialY));
+
+    await tester.pumpWidget(mount(reduceMotion: true));
+    final pausedY = tileY();
+    await tester.pump(const Duration(seconds: 3));
+    expect(tileY(), pausedY);
+  });
+
   testWidgets(
     'registration validates, reports duplicate and returns to login',
     (tester) async {
@@ -86,6 +134,7 @@ void main() {
   testWidgets('features stay hidden until login and close on logout', (
     tester,
   ) async {
+    _reduceMotion(tester);
     final api = _GateApi(signedIn: false);
     await tester.pumpWidget(MyApp(api: api));
     await tester.pumpAndSettle();
@@ -116,6 +165,11 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.person_outline_rounded));
     await tester.pumpAndSettle();
+    expect(find.text('Profilku'), findsOneWidget);
+    final settings = find.text('Pengaturan akun');
+    await tester.ensureVisible(settings);
+    await tester.tap(settings);
+    await tester.pumpAndSettle();
     expect(find.text('Akun PandaCrumbs'), findsOneWidget);
     await tester.tap(find.text('Keluar'));
     await tester.pumpAndSettle();
@@ -128,6 +182,7 @@ void main() {
   testWidgets('session restoration finishes before opening features', (
     tester,
   ) async {
+    _reduceMotion(tester);
     final pending = Completer<void>();
     final api = _GateApi(restoration: pending.future);
     await tester.pumpWidget(MyApp(api: api));

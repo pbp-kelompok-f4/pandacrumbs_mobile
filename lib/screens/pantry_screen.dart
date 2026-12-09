@@ -323,7 +323,7 @@ class _PantryScreenState extends State<PantryScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: PandaColors.paper,
+    backgroundColor: Colors.transparent,
     floatingActionButton: _items.isEmpty || _loading || _error != null
         ? null
         : FloatingActionButton(
