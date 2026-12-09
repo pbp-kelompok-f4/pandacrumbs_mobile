@@ -98,12 +98,59 @@ class CheckpointHome extends StatefulWidget {
 
 class _CheckpointHomeState extends State<CheckpointHome> {
   int _selectedIndex = 0;
+  bool _habitVisited = false;
   RecipeApi get _api => widget.api;
 
-  void _selectTab(int index) => setState(() => _selectedIndex = index);
+  void _selectTab(int index) => setState(() {
+    _selectedIndex = index;
+    if (index == 4) _habitVisited = true;
+  });
+
+  Widget _transitionPage(int index, Widget page) {
+    final active = index == _selectedIndex;
+    final offset = active
+        ? Offset.zero
+        : Offset(index < _selectedIndex ? -0.035 : 0.035, 0);
+    return Positioned.fill(
+      child: IgnorePointer(
+        ignoring: !active,
+        child: ExcludeSemantics(
+          excluding: !active,
+          child: AnimatedOpacity(
+            opacity: active ? 1 : 0,
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOut,
+            child: AnimatedSlide(
+              offset: offset,
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+              child: TickerMode(enabled: active, child: page),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final pages = <Widget>[
+      PantryScreen(api: _api),
+      RecipeScreen(api: _api),
+      WasteAuditScreen(api: _api, active: _selectedIndex == 2),
+      const CommunityScreen(),
+      if (_habitVisited)
+        ListenableBuilder(
+          listenable: _api,
+          builder: (_, _) => HabitScreen(
+            key: ValueKey((_api.loggedIn, _api.username)),
+            api: _api,
+            onNavigate: _selectTab,
+          ),
+        )
+      else
+        const SizedBox.shrink(),
+    ];
     return Scaffold(
       appBar: _selectedIndex == 2
           ? null
@@ -116,25 +163,13 @@ class _CheckpointHomeState extends State<CheckpointHome> {
                 ),
               ),
             ),
-      body: IndexedStack(
-        index: _selectedIndex,
-        children: [
-          PantryScreen(api: _api),
-          RecipeScreen(api: _api),
-          WasteAuditScreen(api: _api, active: _selectedIndex == 2),
-          const CommunityScreen(),
-          if (_selectedIndex == 4)
-            ListenableBuilder(
-              listenable: _api,
-              builder: (_, _) => HabitScreen(
-                key: ValueKey((_api.loggedIn, _api.username)),
-                api: _api,
-                onNavigate: _selectTab,
-              ),
-            )
-          else
-            const SizedBox.shrink(),
-        ],
+      body: ClipRect(
+        child: Stack(
+          children: [
+            for (final (index, page) in pages.indexed)
+              _transitionPage(index, page),
+          ],
+        ),
       ),
       bottomNavigationBar: PandaBottomNavigation(
         selectedIndex: _selectedIndex,
