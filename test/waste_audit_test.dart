@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:pandacrumbs_mobile/screens/profile_screen.dart';
 import 'package:pandacrumbs_mobile/screens/waste_audit/audit_data.dart';
 import 'package:pandacrumbs_mobile/screens/waste_audit_screen.dart';
 import 'package:pandacrumbs_mobile/services/recipe_api.dart';
@@ -66,9 +67,12 @@ Future<RecipeApi> _mount(
       home: Scaffold(
         body: ListenableBuilder(
           listenable: api,
-          builder: (_, _) => WasteAuditScreen(
+          builder: (context, _) => WasteAuditScreen(
             key: ValueKey((api.loggedIn, api.username)),
             api: api,
+            onProfileTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => ProfileScreen(api: api)),
+            ),
             store: store,
           ),
         ),
@@ -80,6 +84,34 @@ Future<RecipeApi> _mount(
 }
 
 void main() {
+  testWidgets('Audit pages open the shared profile and preserve a draft', (
+    tester,
+  ) async {
+    await _mount(tester, _MemoryStore([]));
+
+    Future<void> visitProfile() async {
+      await tester.tap(find.byIcon(Icons.person_outline_rounded));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProfileScreen), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+      await tester.pumpAndSettle();
+    }
+
+    await visitProfile();
+    expect(find.text('Food Waste Audit'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('audit-add')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('audit-name')), 'Jeruk');
+    await visitProfile();
+    expect(find.text('Jeruk'), findsOneWidget);
+
+    await tester.tap(find.text('Cari produk kemasan'));
+    await tester.pumpAndSettle();
+    await visitProfile();
+    expect(find.text('Produk kemasan'), findsOneWidget);
+  });
+
   testWidgets(
     'Guest cannot load Audit, signed-in account starts empty, logout hides it',
     (tester) async {

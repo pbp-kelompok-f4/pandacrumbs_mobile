@@ -11,11 +11,13 @@ class WasteAuditScreen extends StatefulWidget {
   const WasteAuditScreen({
     super.key,
     required this.api,
+    required this.onProfileTap,
     this.active = true,
     this.store,
   });
 
   final RecipeApi api;
+  final VoidCallback onProfileTap;
   final bool active;
   final AuditStore? store;
 
@@ -101,6 +103,7 @@ class _WasteAuditScreenState extends State<WasteAuditScreen> {
       MaterialPageRoute(
         builder: (_) => AuditRecordForm(
           api: widget.api,
+          onProfileTap: widget.onProfileTap,
           record: current,
           onSave: (record) => _write(() async {
             final saved = await _store.save(record, id: current?.id);
@@ -187,43 +190,39 @@ class _WasteAuditScreenState extends State<WasteAuditScreen> {
       children: [
         SizedBox(
           height: 68 + MediaQuery.paddingOf(context).top,
-          child: PandaAppBar(onProfileTap: _openAccount),
+          child: PandaAppBar(
+            onProfileTap: loggedIn ? widget.onProfileTap : _openAccount,
+          ),
         ),
         Expanded(
-          child: AuditBackdrop(
-            summary: !_history,
-            child: !loggedIn
-                ? Center(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(16),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 440),
-                        child: _AuditEmpty(
-                          title: 'Masuk untuk membuka Food Waste Audit',
-                          subtitle: 'Riwayat dan ringkasan tersimpan di akun PandaCrumbs kamu.',
-                          button: 'Masuk',
-                          onTap: _openAccount,
-                        ),
+          child: !loggedIn
+              ? Center(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(16),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 440),
+                      child: _AuditEmpty(
+                        title: 'Masuk untuk membuka Food Waste Audit',
+                        subtitle: 'Riwayat dan ringkasan tersimpan di akun PandaCrumbs kamu.',
+                        button: 'Masuk',
+                        onTap: _openAccount,
                       ),
                     ),
-                  )
-                : filtered == null
-                ? _loadingView()
-                : _content(filtered),
-          ),
+                  ),
+                )
+              : filtered == null
+              ? _loadingView()
+              : _content(filtered),
         ),
         if (filtered != null)
           AuditActionBar(
             child: AuditPill(
-              '+ Tambah catatan',
+              'Tambah catatan',
               key: const ValueKey('audit-add'),
-              colors: AuditStyle.addButton,
-              ink: AuditStyle.orangeInk,
-              border: AuditStyle.coral,
-              borderWidth: 2,
+              tone: AuditButtonTone.add,
+              icon: Icons.add,
               fontSize: 14,
-              minimumHeight: 48,
-              shadow: true,
+              minimumHeight: 50,
               onTap: _writing ? null : _openForm,
             ),
           ),
@@ -393,11 +392,7 @@ class _WasteAuditScreenState extends State<WasteAuditScreen> {
       _filters.count == 0 ? 'Filter' : '${_filters.count} filter',
       key: const ValueKey('audit-filter'),
       onTap: _openFilters,
-      shadow: true,
-      border: AuditStyle.greenBorder,
-      colors: _filters.count == 0
-          ? AuditStyle.greenButton
-          : const [Color(0xFFF1F5E4), Color(0xFFD4E4B8)],
+      selected: _filters.count > 0,
     ),
   );
 
@@ -445,10 +440,7 @@ class _AuditTabs extends StatelessWidget {
     onTap: selected ? null : onTap,
     selected: selected,
     minimumHeight: 40,
-    colors: selected ? AuditStyle.selectedButton : AuditStyle.inactiveButton,
-    ink: selected ? Colors.white : AuditStyle.forest,
-    border: selected ? AuditStyle.olive : null,
-    shadow: selected,
+    tone: selected ? AuditButtonTone.selected : AuditButtonTone.neutral,
   );
 }
 
@@ -743,28 +735,21 @@ class _AuditRecordCard extends StatelessWidget {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  SizedBox(
-                    width: 72,
-                    child: AuditPill(
-                      'Ubah',
-                      onTap: onEdit,
-                      minimumHeight: 40,
-                      fontSize: 12,
-                      border: AuditStyle.greenBorder,
-                    ),
+                  AuditPill(
+                    'Ubah',
+                    onTap: onEdit,
+                    icon: Icons.edit_outlined,
+                    minimumHeight: 40,
+                    fontSize: 12,
                   ),
                   const SizedBox(width: 5),
-                  SizedBox(
-                    width: 72,
-                    child: AuditPill(
-                      'Hapus',
-                      onTap: onDelete,
-                      colors: AuditStyle.deleteButton,
-                      minimumHeight: 40,
-                      fontSize: 12,
-                      ink: AuditStyle.orangeInk,
-                      border: const Color(0xFFE5B49C),
-                    ),
+                  AuditPill(
+                    'Hapus',
+                    onTap: onDelete,
+                    tone: AuditButtonTone.delete,
+                    icon: Icons.delete_outline,
+                    minimumHeight: 40,
+                    fontSize: 12,
                   ),
                 ],
               ),
@@ -806,7 +791,7 @@ class _AuditEmpty extends StatelessWidget {
           style: AuditStyle.text(14, color: AuditStyle.muted),
         ),
         const SizedBox(height: 16),
-        AuditPill(button, onTap: onTap, border: AuditStyle.greenBorder),
+        AuditPill(button, onTap: onTap),
       ],
     ),
   );
