@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/recipe.dart';
 import '../services/recipe_api.dart';
 import '../widgets/panda_chrome.dart';
+import '../widgets/recipe_banner.dart';
 import '../widgets/recipe_image.dart';
 import 'account_screen.dart';
 import 'recipe_form_screen.dart';
@@ -144,17 +145,12 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                 padding: const EdgeInsets.all(20),
                 children: [
                   if (_busy) const LinearProgressIndicator(),
+                  RecipeBanner(recipe: recipe!),
+                  const SizedBox(height: 12),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(22),
-                    child: RecipeImage(url: recipe!.imageUrl, height: 220),
+                    child: RecipeImage(url: recipe.imageUrl, height: 220),
                   ),
-                  const SizedBox(height: 20),
-                  Text(
-                    recipe.title,
-                    style: const TextStyle(fontFamily: 'Gloock', fontSize: 28),
-                  ),
-                  const SizedBox(height: 8),
-                  Text('Oleh ${recipe.authorName}'),
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 10,
