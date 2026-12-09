@@ -23,8 +23,8 @@ Dengan menghubungkan proses penyimpanan, pemanfaatan, pencatatan, berbagi dan pe
 ## Tautan Proyek:
 
 - [APK]: 
-- [Desain Figma]: https://www.figma.com/design/2iKWKXaQK0sTRMc11aJH2J/PandaCrumbs-Design?node-id=267-4180&p=f&t=kKFXMHjoVoIzirox-0
-- [Video Demo]: https://drive.google.com/file/d/1E2Odd4bVItdxce3peS15efeXUt7uyw_4/view?usp=sharing
+- [Desain Figma] https://www.figma.com/design/2iKWKXaQK0sTRMc11aJH2J/PandaCrumbs-Design?node-id=267-4180&p=f&t=kKFXMHjoVoIzirox-0
+- [Video Demo] https://drive.google.com/file/d/1E2Odd4bVItdxce3peS15efeXUt7uyw_4/view?usp=sharing
 
 ## Daftar Modul Rencana:
 
