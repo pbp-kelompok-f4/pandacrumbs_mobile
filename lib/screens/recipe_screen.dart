@@ -118,28 +118,40 @@ class _RecipeScreenState extends State<RecipeScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => PandaPageBackdrop(
+  Widget build(BuildContext context) => ColoredBox(
+    color: PandaColors.paper,
     child: RefreshIndicator(
       onRefresh: _load,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.only(bottom: 24),
         children: [
-          const PandaPageHeading(
-            title: 'Leftover Recipe',
-            subtitle: 'Olah bahan yang ada. Bagikan resep, kurangi sisa.',
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                FilledButton.icon(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              const PandaPageHeading(title: 'Leftover Recipe', bottomSpacing: 8),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                child: FilledButton.icon(
                   onPressed: _create,
                   icon: const Icon(Icons.add),
                   label: const Text('Tambah resep'),
                 ),
-                const SizedBox(height: 16),
+              ),
+            ],
+          ),
+          Container(
+            margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: PandaColors.warmCard,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: PandaColors.line),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 TextField(
                   key: const Key('recipe-search'),
                   controller: _search,
@@ -148,6 +160,7 @@ class _RecipeScreenState extends State<RecipeScreen> {
                   onSubmitted: (_) => _load(),
                   decoration: const InputDecoration(
                     labelText: 'Cari judul atau bahan',
+                    counterText: '',
                     prefixIcon: Icon(Icons.search),
                     border: OutlineInputBorder(),
                   ),
@@ -160,6 +173,8 @@ class _RecipeScreenState extends State<RecipeScreen> {
                   onSubmitted: (_) => _load(),
                   decoration: const InputDecoration(
                     labelText: 'Bahan tersedia (pisahkan koma)',
+                    counterText: '',
+                    helperMaxLines: 2,
                     helperText: 'Semua bahan harus cocok, maksimal 12 bahan.',
                     border: OutlineInputBorder(),
                   ),
@@ -204,8 +219,10 @@ class _RecipeScreenState extends State<RecipeScreen> {
                       ),
                   ],
                 ),
-                const SizedBox(height: 20),
-                if (_loading)
+              ],
+            ),
+          ),
+          if (_loading)
                   const Padding(
                     padding: EdgeInsets.all(24),
                     child: Center(child: CircularProgressIndicator()),
@@ -229,9 +246,6 @@ class _RecipeScreenState extends State<RecipeScreen> {
                       textAlign: TextAlign.center,
                     ),
                   ),
-              ],
-            ),
-          ),
           if (!_loading && _error == null)
             for (final recipe in _recipes)
               _RecipeCard(
