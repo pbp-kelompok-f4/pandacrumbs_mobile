@@ -121,7 +121,7 @@ class _RecipeScreenState extends State<RecipeScreen> {
 
   @override
   Widget build(BuildContext context) => ColoredBox(
-    color: PandaColors.paper,
+    color: Colors.transparent,
     child: RefreshIndicator(
       onRefresh: _load,
       child: ListView(

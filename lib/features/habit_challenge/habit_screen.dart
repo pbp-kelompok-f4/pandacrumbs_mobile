@@ -69,6 +69,7 @@ class _HabitState extends State<HabitScreen> {
   Widget build(BuildContext context) {
     if (!widget.api.loggedIn)
       return HabitPage(
+        backgroundColor: Colors.transparent,
         children: [
           const Text('Habit Challenge', style: habitHeading),
           const Card(
@@ -95,10 +96,12 @@ class _HabitState extends State<HabitScreen> {
       builder: (context, s) {
         if (s.connectionState != ConnectionState.done)
           return HabitPage(
+            backgroundColor: Colors.transparent,
             children: [header(), const LinearProgressIndicator()],
           );
         if (s.hasError)
           return HabitPage(
+            backgroundColor: Colors.transparent,
             children: [
               header(),
               const ListTile(
@@ -146,6 +149,7 @@ class _HabitState extends State<HabitScreen> {
           cursor = cursor.subtract(const Duration(days: 1));
         }
         return HabitPage(
+          backgroundColor: Colors.transparent,
           children: [
             header(history),
             HabitPanel(

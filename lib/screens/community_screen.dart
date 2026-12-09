@@ -34,7 +34,9 @@ class _CommunityScreenState extends State<CommunityScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadOffers());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _loadOffers();
+    });
   }
 
   Future<void> _loadOffers() async {
@@ -233,7 +235,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
 
     if (_showForm) {
       return Scaffold(
-        backgroundColor: PandaColors.paper,
+        backgroundColor: Colors.transparent,
         body: SingleChildScrollView(
           padding: const EdgeInsets.only(bottom: 28),
           child: Column(
@@ -292,7 +294,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
     }
 
     return Scaffold(
-      backgroundColor: PandaColors.paper,
+      backgroundColor: Colors.transparent,
       floatingActionButton: _offers.isEmpty || _loading || _errorMessage != null
           ? null
           : FloatingActionButton(

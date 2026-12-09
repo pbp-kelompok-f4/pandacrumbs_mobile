@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:pandacrumbs_mobile/models/recipe.dart';
 import 'package:pandacrumbs_mobile/screens/recipe_screen.dart';
 import 'package:pandacrumbs_mobile/services/recipe_api.dart';
@@ -12,7 +13,8 @@ import 'recipe_api_test.dart' show recipeJson, MemoryCookies;
 class RecipeServer extends RecipeApi {
   RecipeServer({bool signedIn = true})
     : this.withCookies(MemoryCookies()..loggedIn = signedIn);
-  RecipeServer.withCookies(this.session) : super(cookies: session);
+  RecipeServer.withCookies(this.session, {http.Client? client})
+    : super(cookies: session, client: client);
   final MemoryCookies session;
   final rows = <Map<String, dynamic>>[
     {...recipeJson},

@@ -12,6 +12,7 @@ import 'screens/waste_audit_screen.dart';
 import 'services/recipe_api.dart';
 import 'theme/panda_theme.dart';
 import 'widgets/panda_chrome.dart';
+import 'widgets/panda_module_backdrop.dart';
 
 export 'services/recipe_api.dart' show pandaBaseUrl;
 
@@ -132,12 +133,32 @@ class _CheckpointHomeState extends State<CheckpointHome> {
     );
   }
 
+  void _openProfile() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final navigator = Navigator.of(context);
+    navigator.push<void>(
+      MaterialPageRoute(
+        builder: (_) => ProfileScreen(
+          api: _api,
+          onNavigate: (index) {
+            navigator.popUntil((route) => route.isFirst);
+            _selectTab(index);
+          },
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pages = <Widget>[
       PantryScreen(api: _api),
       RecipeScreen(api: _api),
-      WasteAuditScreen(api: _api, active: _selectedIndex == 2),
+      WasteAuditScreen(
+        api: _api,
+        active: _selectedIndex == 2,
+        onProfileTap: _openProfile,
+      ),
       const CommunityScreen(),
       if (_habitVisited)
         ListenableBuilder(
@@ -154,21 +175,15 @@ class _CheckpointHomeState extends State<CheckpointHome> {
     return Scaffold(
       appBar: _selectedIndex == 2
           ? null
-          : PandaAppBar(
-              onProfileTap: () => Navigator.push<void>(
-                context,
-                MaterialPageRoute(
-                  builder: (_) =>
-                      ProfileScreen(api: _api, onNavigate: _selectTab),
-                ),
-              ),
-            ),
-      body: ClipRect(
-        child: Stack(
-          children: [
-            for (final (index, page) in pages.indexed)
-              _transitionPage(index, page),
-          ],
+          : PandaAppBar(onProfileTap: _openProfile),
+      body: PandaModuleBackdrop(
+        child: ClipRect(
+          child: Stack(
+            children: [
+              for (final (index, page) in pages.indexed)
+                _transitionPage(index, page),
+            ],
+          ),
         ),
       ),
       bottomNavigationBar: PandaBottomNavigation(
