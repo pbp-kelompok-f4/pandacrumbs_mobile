@@ -54,7 +54,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = 'Gagal memuat penawaran komunitas: $e';
+        _errorMessage = e.toString().replaceFirst('Exception: ', '');
         _loading = false;
       });
     }
@@ -72,8 +72,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
         return _offers;
     }
   }
-
-  int get _availableCount => _offers.where((o) => o.isAvailable).length;
 
   Future<void> _handleOpenCreateForm() async {
     final request = context.read<CookieRequest>();
@@ -99,28 +97,29 @@ class _CommunityScreenState extends State<CommunityScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: PandaColors.paper,
-        title: const Text(
-          'Hapus penawaran?',
-          style: TextStyle(fontFamily: 'Gloock', color: PandaColors.ink),
-        ),
-        content: Text(
-          'Penawaran "${offer.title}" akan dihapus secara permanen.',
+        title: const Text('Hapus penawaran'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${offer.title} · sisa ${offer.remainingPortions}/${offer.portions} porsi',
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Penawaran yang dihapus tidak dapat dikembalikan lagi.',
+              style: TextStyle(color: PandaColors.muted, fontSize: 13),
+            ),
+          ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text(
-              'Batal',
-              style: TextStyle(color: PandaColors.muted),
-            ),
+            child: const Text('Batal'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            style: FilledButton.styleFrom(
-              backgroundColor: PandaColors.terracotta,
-            ),
-            child: const Text('Hapus'),
+            child: const Text('Hapus penawaran'),
           ),
         ],
       ),
@@ -145,7 +144,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
       isScrollControlled: true,
       backgroundColor: PandaColors.paper,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (sheetContext) => _OfferDetailSheet(
         offer: offer,
@@ -157,348 +156,550 @@ class _CommunityScreenState extends State<CommunityScreen> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return PandaPageBackdrop(
-      child: _showForm ? _buildFormView() : _buildFeedView(),
-    );
+  List<Widget> _offerSectionSlivers(List<CommunityOffer> items) {
+    final slivers = <Widget>[];
+    for (final group in _OfferStatusGroup.values) {
+      final groupItems = items
+          .where((item) => _offerStatusGroup(item) == group)
+          .toList();
+      if (groupItems.isEmpty) continue;
+
+      slivers.add(
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
+            child: _StatusGroupHeader(
+              group: group,
+              count: groupItems.length,
+            ),
+          ),
+        ),
+      );
+
+      final byCategory = <String, List<CommunityOffer>>{};
+      for (final item in groupItems) {
+        final cat = item.category.trim().isEmpty ? 'Lainnya' : item.category;
+        byCategory.putIfAbsent(cat, () => []).add(item);
+      }
+      final categories = byCategory.keys.toList()..sort();
+
+      for (final category in categories) {
+        final categoryItems = byCategory[category]!
+          ..sort((a, b) => a.pickupDeadline.compareTo(b.pickupDeadline));
+
+        slivers.add(
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(22, 8, 16, 8),
+              child: _CategoryGroupHeader(
+                category: category,
+                count: categoryItems.length,
+              ),
+            ),
+          ),
+        );
+
+        slivers.add(
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            sliver: SliverList.separated(
+              itemCount: categoryItems.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 10),
+              itemBuilder: (context, index) {
+                final offer = categoryItems[index];
+                return _CommunityOfferCard(
+                  offer: offer,
+                  onTap: () => _openOfferDetail(offer),
+                  onEdit: offer.isOwner
+                      ? () => _handleOpenEditForm(offer)
+                      : null,
+                  onDelete: offer.isOwner
+                      ? () => _handleDeleteOffer(offer)
+                      : null,
+                );
+              },
+            ),
+          ),
+        );
+      }
+    }
+    slivers.add(const SliverToBoxAdapter(child: SizedBox(height: 84)));
+    return slivers;
   }
 
-  Widget _buildFeedView() {
-    final offers = _filteredOffers;
+  @override
+  Widget build(BuildContext context) {
     final request = context.watch<CookieRequest>();
 
-    return RefreshIndicator(
-      color: PandaColors.terracotta,
-      onRefresh: _loadOffers,
-      child: SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(bottom: 28),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const PandaPageHeading(
-              title: 'Community Sharing',
-              subtitle:
-                  'Bagikan makanan berlebih yang masih layak konsumsi atau klaim porsi dari warga sekitar.',
-              bottomSpacing: 14,
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 17),
-              child: Row(
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: _handleOpenCreateForm,
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('Buat penawaran'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: PandaColors.terracottaDark,
-                      side: const BorderSide(
-                        color: PandaColors.terracotta,
-                        width: 1.6,
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 10,
-                      ),
-                      textStyle: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      shape: const StadiumBorder(),
-                    ),
-                  ),
-                  const Spacer(),
-                  if (!request.loggedIn)
-                    TextButton.icon(
-                      onPressed: () async {
-                        final ok = await showPandaAccountSheet(context);
-                        if (ok && mounted) _loadOffers();
-                      },
-                      icon: const Icon(Icons.login_rounded, size: 16),
-                      label: const Text('Masuk'),
-                      style: TextButton.styleFrom(
-                        foregroundColor: PandaColors.oliveDark,
-                      ),
-                    )
-                  else
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 11,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: PandaColors.sagePale,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFFC4D0B3)),
-                      ),
-                      child: Text(
-                        '@${request.jsonData['username'] ?? 'aktif'}',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: PandaColors.oliveDark,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            Container(
-              margin: const EdgeInsets.symmetric(horizontal: 17),
-              padding: const EdgeInsets.fromLTRB(16, 15, 16, 15),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFFC7D9A6), Color(0xFFEBF1DB)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: const Color(0xFFB4C992)),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(
-                      Icons.volunteer_activism_outlined,
-                      color: PandaColors.olive,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+    if (_showForm) {
+      return Scaffold(
+        backgroundColor: PandaColors.paper,
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: 28),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                child: InkWell(
+                  onTap: () => setState(() {
+                    _showForm = false;
+                    _editingOffer = null;
+                  }),
+                  borderRadius: BorderRadius.circular(12),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 6),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          '$_availableCount penawaran siap diambil',
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: PandaColors.ink,
-                          ),
+                        Icon(
+                          Icons.arrow_back_rounded,
+                          color: PandaColors.oliveDark,
+                          size: 19,
                         ),
-                        const SizedBox(height: 3),
+                        SizedBox(width: 8),
                         Text(
-                          'Total ${_offers.length} penawaran tercatat di komunitas PandaCrumbs.',
-                          style: const TextStyle(
-                            fontSize: 11.5,
+                          'Kembali ke daftar penawaran',
+                          style: TextStyle(
                             color: PandaColors.oliveDark,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ],
                     ),
                   ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 17),
-              child: Row(
-                children: [
-                  for (final filter in _filters)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(filter),
-                        selected: _selectedFilter == filter,
-                        onSelected: (_) =>
-                            setState(() => _selectedFilter = filter),
-                        selectedColor: PandaColors.sage,
-                        backgroundColor: Colors.white,
-                        labelStyle: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: _selectedFilter == filter
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                          color: PandaColors.ink,
-                        ),
-                        side: BorderSide(
-                          color: _selectedFilter == filter
-                              ? PandaColors.olive
-                              : const Color(0xFFD5DACB),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            if (_loading)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 48),
-                child: Center(
-                  child: CircularProgressIndicator(
-                    color: PandaColors.terracotta,
-                  ),
-                ),
-              )
-            else if (_errorMessage != null)
-              Container(
-                margin: const EdgeInsets.symmetric(horizontal: 17),
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: PandaColors.warmCard,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE5AE9C)),
-                ),
-                child: Column(
-                  children: [
-                    Text(
-                      _errorMessage!,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        color: PandaColors.terracottaDark,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: _loadOffers,
-                      icon: const Icon(Icons.refresh_rounded, size: 16),
-                      label: const Text('Coba lagi'),
-                    ),
-                  ],
-                ),
-              )
-            else if (offers.isEmpty)
-              Container(
-                margin: const EdgeInsets.symmetric(horizontal: 17),
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: const Color(0xFFD4DCC8)),
-                ),
-                child: Column(
-                  children: [
-                    const Icon(
-                      Icons.ramen_dining_outlined,
-                      size: 38,
-                      color: PandaColors.olive,
-                    ),
-                    const SizedBox(height: 10),
-                    const Text(
-                      'Belum ada penawaran di kategori ini',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14.5,
-                        color: PandaColors.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    const Text(
-                      'Punya makanan berlebih yang masih layak santap? Yuk bagikan ke komunitas!',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 12,
-                        height: 1.45,
-                        color: PandaColors.muted,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    FilledButton.icon(
-                      onPressed: _handleOpenCreateForm,
-                      icon: const Icon(Icons.add_rounded, size: 17),
-                      label: const Text('Buat penawaran pertama'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: PandaColors.terracotta,
-                        foregroundColor: Colors.white,
-                        shape: const StadiumBorder(),
-                      ),
-                    ),
-                  ],
-                ),
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 17),
-                child: Column(
-                  children: [
-                    for (final offer in offers)
-                      _CommunityOfferCard(
-                        offer: offer,
-                        onTap: () => _openOfferDetail(offer),
-                        onEdit: offer.isOwner
-                            ? () => _handleOpenEditForm(offer)
-                            : null,
-                        onDelete: offer.isOwner
-                            ? () => _handleDeleteOffer(offer)
-                            : null,
-                      ),
-                  ],
                 ),
               ),
-          ],
+              _CommunityOfferForm(
+                initialOffer: _editingOffer,
+                onCancel: () => setState(() {
+                  _showForm = false;
+                  _editingOffer = null;
+                }),
+                onSaved: () async {
+                  setState(() {
+                    _showForm = false;
+                    _editingOffer = null;
+                  });
+                  await _loadOffers();
+                },
+              ),
+            ],
+          ),
         ),
-      ),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: PandaColors.paper,
+      floatingActionButton: _offers.isEmpty || _loading || _errorMessage != null
+          ? null
+          : FloatingActionButton(
+              tooltip: 'Buat penawaran makanan',
+              onPressed: _handleOpenCreateForm,
+              backgroundColor: PandaColors.terracotta,
+              foregroundColor: Colors.white,
+              child: const Icon(Icons.add, size: 30),
+            ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _errorMessage != null
+          ? _CommunityLoadError(
+              message: _errorMessage!,
+              onRetry: _loadOffers,
+            )
+          : _offers.isEmpty
+          ? _EmptyCommunity(onAdd: _handleOpenCreateForm)
+          : RefreshIndicator(
+              color: PandaColors.terracotta,
+              onRefresh: _loadOffers,
+              child: CustomScrollView(
+                slivers: [
+                  const SliverToBoxAdapter(
+                    child: PandaPageHeading(
+                      title: 'Community Sharing',
+                      bottomSpacing: 8,
+                    ),
+                  ),
+                  SliverToBoxAdapter(
+                    child: _CommunityFilterBar(
+                      filters: _filters,
+                      selectedFilter: _selectedFilter,
+                      loggedIn: request.loggedIn,
+                      username: request.jsonData['username']?.toString(),
+                      onChanged: (filter) =>
+                          setState(() => _selectedFilter = filter),
+                      onLoginTap: () async {
+                        final ok = await showPandaAccountSheet(context);
+                        if (ok && mounted) await _loadOffers();
+                      },
+                    ),
+                  ),
+                  if (_filteredOffers.isEmpty)
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: _NoFilterResults(
+                        filter: _selectedFilter,
+                        onReset: () =>
+                            setState(() => _selectedFilter = 'Semua'),
+                      ),
+                    )
+                  else
+                    ..._offerSectionSlivers(_filteredOffers),
+                ],
+              ),
+            ),
     );
   }
+}
 
-  Widget _buildFormView() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.only(bottom: 28),
+enum _OfferStatusGroup { available, closed }
+
+_OfferStatusGroup _offerStatusGroup(CommunityOffer offer) {
+  return offer.isAvailable
+      ? _OfferStatusGroup.available
+      : _OfferStatusGroup.closed;
+}
+
+extension on _OfferStatusGroup {
+  String get label => switch (this) {
+    _OfferStatusGroup.available => 'Siap diambil',
+    _OfferStatusGroup.closed => 'Habis / selesai',
+  };
+
+  String get description => switch (this) {
+    _OfferStatusGroup.available =>
+      'Makanan layak konsumsi yang masih bisa diklaim',
+    _OfferStatusGroup.closed =>
+      'Porsi sudah habis diklaim atau melewati batas waktu',
+  };
+
+  Color get color => switch (this) {
+    _OfferStatusGroup.available => PandaColors.oliveDark,
+    _OfferStatusGroup.closed => PandaColors.muted,
+  };
+
+  Color get background => switch (this) {
+    _OfferStatusGroup.available => PandaColors.sagePale,
+    _OfferStatusGroup.closed => const Color(0xFFF0EEE9),
+  };
+
+  IconData get icon => switch (this) {
+    _OfferStatusGroup.available => Icons.check_circle_outline_rounded,
+    _OfferStatusGroup.closed => Icons.history_toggle_off_rounded,
+  };
+}
+
+class _CommunityFilterBar extends StatelessWidget {
+  const _CommunityFilterBar({
+    required this.filters,
+    required this.selectedFilter,
+    required this.loggedIn,
+    required this.username,
+    required this.onChanged,
+    required this.onLoginTap,
+  });
+
+  final List<String> filters;
+  final String selectedFilter;
+  final bool loggedIn;
+  final String? username;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onLoginTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+    child: Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: PandaColors.warmCard,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: PandaColors.line),
+      ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(17, 14, 17, 12),
-            child: InkWell(
-              onTap: () => setState(() {
-                _showForm = false;
-                _editingOffer = null;
-              }),
-              borderRadius: BorderRadius.circular(12),
-              child: const Padding(
-                padding: EdgeInsets.symmetric(vertical: 6),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.arrow_back_rounded,
-                      color: PandaColors.oliveDark,
-                      size: 19,
-                    ),
-                    SizedBox(width: 8),
-                    Text(
-                      'Kembali ke daftar penawaran',
-                      style: TextStyle(
-                        color: PandaColors.oliveDark,
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Filter penawaran',
+                  style: TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
-            ),
+              if (!loggedIn)
+                InkWell(
+                  onTap: onLoginTap,
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: PandaColors.sagePale,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Text(
+                      'Masuk akun',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: PandaColors.oliveDark,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: PandaColors.sagePale,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(
+                    '@${username ?? 'aktif'}',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: PandaColors.oliveDark,
+                    ),
+                  ),
+                ),
+            ],
           ),
-          _CommunityOfferForm(
-            initialOffer: _editingOffer,
-            onCancel: () => setState(() {
-              _showForm = false;
-              _editingOffer = null;
-            }),
-            onSaved: () async {
-              setState(() {
-                _showForm = false;
-                _editingOffer = null;
-              });
-              await _loadOffers();
-            },
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final filter in filters)
+                ChoiceChip(
+                  label: Text(filter),
+                  selected: selectedFilter == filter,
+                  onSelected: (_) => onChanged(filter),
+                ),
+            ],
           ),
         ],
       ),
-    );
-  }
+    ),
+  );
+}
+
+class _StatusGroupHeader extends StatelessWidget {
+  const _StatusGroupHeader({required this.group, required this.count});
+
+  final _OfferStatusGroup group;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    decoration: BoxDecoration(
+      color: group.background,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: group.color.withValues(alpha: 0.22)),
+    ),
+    child: Row(
+      children: [
+        Icon(group.icon, color: group.color),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                group.label,
+                style: TextStyle(
+                  color: group.color,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Text(
+                group.description,
+                style: TextStyle(color: group.color, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.7),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Text(
+            '$count',
+            style: TextStyle(color: group.color, fontWeight: FontWeight.w700),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _CategoryGroupHeader extends StatelessWidget {
+  const _CategoryGroupHeader({required this.category, required this.count});
+
+  final String category;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      const Icon(
+        Icons.restaurant_menu_outlined,
+        size: 17,
+        color: PandaColors.muted,
+      ),
+      const SizedBox(width: 7),
+      Expanded(
+        child: Text(
+          category,
+          style: const TextStyle(
+            color: PandaColors.ink,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      Text(
+        '$count penawaran',
+        style: const TextStyle(color: PandaColors.muted, fontSize: 12),
+      ),
+    ],
+  );
+}
+
+class _NoFilterResults extends StatelessWidget {
+  const _NoFilterResults({required this.filter, required this.onReset});
+
+  final String filter;
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.filter_alt_off_outlined, size: 42),
+          const SizedBox(height: 10),
+          Text('Tidak ada penawaran dalam kategori $filter.'),
+          TextButton(
+            onPressed: onReset,
+            child: const Text('Tampilkan semua penawaran'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _EmptyCommunity extends StatelessWidget {
+  const _EmptyCommunity({required this.onAdd});
+
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Image.asset(
+            'assets/images/panda_logo.png',
+            width: 150,
+            height: 150,
+            fit: BoxFit.contain,
+          ),
+          const SizedBox(height: 18),
+          const Text(
+            'Belum ada penawaran komunitas.\nMakanan berlebih yang dibagikan akan muncul di sini.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 15,
+              height: 1.5,
+              color: PandaColors.muted,
+            ),
+          ),
+          const SizedBox(height: 25),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 390),
+            child: SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: onAdd,
+                icon: const Icon(Icons.add, size: 22),
+                label: const Text('Buat Penawaran Makanan'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: PandaColors.terracotta,
+                  side: const BorderSide(
+                    color: PandaColors.terracotta,
+                    width: 2.5,
+                  ),
+                  shape: const StadiumBorder(),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 14,
+                  ),
+                  textStyle: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _CommunityLoadError extends StatelessWidget {
+  const _CommunityLoadError({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.cloud_off_outlined,
+            size: 48,
+            color: PandaColors.muted,
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'Penawaran komunitas belum dapat dimuat.',
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: PandaColors.muted),
+          ),
+          const SizedBox(height: 16),
+          FilledButton(onPressed: onRetry, child: const Text('Coba lagi')),
+        ],
+      ),
+    ),
+  );
 }
 
 class _CommunityOfferCard extends StatelessWidget {
@@ -516,182 +717,89 @@ class _CommunityOfferCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final badgeBg = offer.isAvailable
-        ? const Color(0xFFDCE8C8)
-        : const Color(0xFFEACBD0);
-    final badgeFg = offer.isAvailable
-        ? PandaColors.oliveDark
-        : const Color(0xFF6B323D);
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFD4DCC8)),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x14493726),
-            blurRadius: 6,
-            offset: Offset(0, 3),
-          ),
-        ],
+    return Material(
+      color: PandaColors.warmCard,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: const BorderSide(color: PandaColors.line),
       ),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(20),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 15, 16, 14),
+          padding: const EdgeInsets.fromLTRB(16, 12, 10, 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: PandaColors.sagePale,
-                      borderRadius: BorderRadius.circular(7),
-                    ),
+                  Expanded(
                     child: Text(
-                      offer.category.toUpperCase(),
+                      offer.title,
                       style: const TextStyle(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.4,
-                        color: PandaColors.oliveDark,
+                        fontFamily: 'Poppins',
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                        color: PandaColors.ink,
                       ),
                     ),
                   ),
-                  const Spacer(),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
+                  if (onEdit != null)
+                    IconButton(
+                      tooltip: 'Ubah penawaran',
+                      onPressed: onEdit,
+                      icon: const Icon(Icons.edit_outlined),
                     ),
-                    decoration: BoxDecoration(
-                      color: badgeBg,
-                      borderRadius: BorderRadius.circular(20),
+                  if (onDelete != null)
+                    IconButton(
+                      tooltip: 'Hapus penawaran',
+                      onPressed: onDelete,
+                      icon: const Icon(Icons.delete_outline),
+                      color: PandaColors.terracotta,
                     ),
-                    child: Text(
-                      offer.displayStatus,
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        color: badgeFg,
-                      ),
-                    ),
+                ],
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  _ItemTag(offer.displayStatus),
+                  _ItemTag(
+                    'Sisa ${offer.remainingPortions}/${offer.portions} porsi',
                   ),
+                  _ItemTag('@${offer.donorUsername}'),
+                  if (offer.hasCoordinates) const _ItemTag('Pin peta'),
                 ],
               ),
               const SizedBox(height: 10),
-              Text(
-                offer.title,
-                style: const TextStyle(
-                  fontFamily: 'Poppins',
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: PandaColors.ink,
-                ),
-              ),
               if (offer.description.isNotEmpty) ...[
-                const SizedBox(height: 4),
                 Text(
                   offer.description,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 12.5,
-                    height: 1.4,
-                    color: PandaColors.muted,
+                    fontSize: 13,
+                    color: PandaColors.ink,
                   ),
                 ),
+                const SizedBox(height: 6),
               ],
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 11),
-                child: Divider(height: 1, color: Color(0xFFE3E7DC)),
+              Text(
+                'Titik jemput: ${offer.pickupLocation}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 13, color: PandaColors.muted),
               ),
-              _InfoLine(
-                icon: Icons.restaurant_outlined,
-                text:
-                    'Sisa ${offer.remainingPortions} dari ${offer.portions} porsi',
+              Text(
+                'Batas ambil: ${_formatDateTime(offer.pickupDeadline)}',
+                style: const TextStyle(fontSize: 13, color: PandaColors.muted),
               ),
-              const SizedBox(height: 6),
-              _InfoLine(
-                icon: Icons.location_on_outlined,
-                text: offer.hasCoordinates
-                    ? '${offer.pickupLocation} (Pin peta tersedia)'
-                    : offer.pickupLocation,
-              ),
-              const SizedBox(height: 6),
-              _InfoLine(
-                icon: Icons.schedule_rounded,
-                text: 'Ambil sebelum ${_formatDateTime(offer.pickupDeadline)}',
-              ),
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 11),
-                child: Divider(height: 1, color: Color(0xFFE3E7DC)),
-              ),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Oleh @${offer.donorUsername}',
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: PandaColors.oliveDark,
-                      ),
-                    ),
-                  ),
-                  if (onEdit != null) ...[
-                    OutlinedButton.icon(
-                      onPressed: onEdit,
-                      icon: const Icon(Icons.edit_outlined, size: 13),
-                      label: const Text('Ubah'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: PandaColors.oliveDark,
-                        side: const BorderSide(color: Color(0xFF9AA78A)),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        textStyle: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                  ],
-                  if (onDelete != null) ...[
-                    OutlinedButton.icon(
-                      onPressed: onDelete,
-                      icon: const Icon(Icons.delete_outline_rounded, size: 13),
-                      label: const Text('Hapus'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: PandaColors.terracottaDark,
-                        side: const BorderSide(color: Color(0xFFE5AE9C)),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        textStyle: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                  ],
-                  FilledButton(
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: FilledButton(
                     onPressed: onTap,
                     style: FilledButton.styleFrom(
                       backgroundColor: offer.isAvailable && !offer.isOwner
@@ -699,13 +807,13 @@ class _CommunityOfferCard extends StatelessWidget {
                           : PandaColors.olive,
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 13,
-                        vertical: 7,
+                        horizontal: 14,
+                        vertical: 8,
                       ),
                       minimumSize: Size.zero,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       textStyle: const TextStyle(
-                        fontSize: 11,
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -715,7 +823,7 @@ class _CommunityOfferCard extends StatelessWidget {
                           : 'Lihat detail',
                     ),
                   ),
-                ],
+                ),
               ),
             ],
           ),
@@ -725,29 +833,27 @@ class _CommunityOfferCard extends StatelessWidget {
   }
 }
 
-class _InfoLine extends StatelessWidget {
-  const _InfoLine({required this.icon, required this.text});
+class _ItemTag extends StatelessWidget {
+  const _ItemTag(this.label);
 
-  final IconData icon;
-  final String text;
+  final String label;
 
   @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Icon(icon, size: 15, color: PandaColors.olive),
-        const SizedBox(width: 7),
-        Expanded(
-          child: Text(
-            text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 12, color: PandaColors.ink),
-          ),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+    decoration: BoxDecoration(
+      color: PandaColors.sagePale,
+      borderRadius: BorderRadius.circular(16),
+    ),
+    child: Text(
+      label,
+      style: const TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        color: PandaColors.oliveDark,
+      ),
+    ),
+  );
 }
 
 class _OfferDetailSheet extends StatefulWidget {
@@ -839,7 +945,7 @@ class _OfferDetailSheetState extends State<_OfferDetailSheet> {
     return SafeArea(
       top: false,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(22, 12, 22, 24 + bottomInset),
+        padding: EdgeInsets.fromLTRB(20, 12, 20, 24 + bottomInset),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -850,21 +956,17 @@ class _OfferDetailSheetState extends State<_OfferDetailSheet> {
                   width: 42,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFD9D5CA),
+                    color: PandaColors.line,
                     borderRadius: BorderRadius.circular(5),
                   ),
                 ),
               ),
               const SizedBox(height: 16),
-              Text(
-                offer.category.toUpperCase(),
-                style: const TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w700,
-                  color: PandaColors.olive,
-                ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: _ItemTag(offer.category),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 8),
               Text(
                 offer.title,
                 style: const TextStyle(
@@ -888,38 +990,53 @@ class _OfferDetailSheetState extends State<_OfferDetailSheet> {
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: PandaColors.sagePale,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFFC4D0B3)),
+                  color: PandaColors.warmCard,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: PandaColors.line),
                 ),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _InfoLine(
-                      icon: Icons.person_outline_rounded,
-                      text: 'Pemberi: @${offer.donorUsername}',
+                    Text(
+                      'Pemberi: @${offer.donorUsername}',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: PandaColors.ink,
+                      ),
                     ),
-                    const SizedBox(height: 8),
-                    _InfoLine(
-                      icon: Icons.restaurant_outlined,
-                      text:
-                          'Tersedia ${offer.remainingPortions} dari ${offer.portions} porsi',
+                    const SizedBox(height: 6),
+                    Text(
+                      'Tersedia: ${offer.remainingPortions} dari ${offer.portions} porsi',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: PandaColors.muted,
+                      ),
                     ),
-                    const SizedBox(height: 8),
-                    _InfoLine(
-                      icon: Icons.location_on_outlined,
-                      text: 'Titik jemput: ${offer.pickupLocation}',
+                    const SizedBox(height: 4),
+                    Text(
+                      'Titik jemput: ${offer.pickupLocation}',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: PandaColors.muted,
+                      ),
                     ),
-                    const SizedBox(height: 8),
-                    _InfoLine(
-                      icon: Icons.schedule_rounded,
-                      text:
-                          'Batas ambil: ${_formatDateTime(offer.pickupDeadline)}',
+                    const SizedBox(height: 4),
+                    Text(
+                      'Batas ambil: ${_formatDateTime(offer.pickupDeadline)}',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: PandaColors.muted,
+                      ),
                     ),
                     if (offer.contactInfo.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      _InfoLine(
-                        icon: Icons.chat_bubble_outline_rounded,
-                        text: 'Kontak: ${offer.contactInfo}',
+                      const SizedBox(height: 4),
+                      Text(
+                        'Kontak: ${offer.contactInfo}',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: PandaColors.muted,
+                        ),
                       ),
                     ],
                   ],
@@ -928,7 +1045,7 @@ class _OfferDetailSheetState extends State<_OfferDetailSheet> {
               if (offer.hasCoordinates) ...[
                 const SizedBox(height: 14),
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(16),
                   child: SizedBox(
                     height: 170,
                     child: FlutterMap(
@@ -964,7 +1081,7 @@ class _OfferDetailSheetState extends State<_OfferDetailSheet> {
                 const SizedBox(height: 4),
                 Text(
                   'Koordinat pin: ${offer.latitude!.toStringAsFixed(6)}, ${offer.longitude!.toStringAsFixed(6)}',
-                  style: const TextStyle(fontSize: 11, color: PandaColors.muted),
+                  style: const TextStyle(fontSize: 11.5, color: PandaColors.muted),
                 ),
               ],
               if (offer.isAvailable && !offer.isOwner) ...[
@@ -974,10 +1091,10 @@ class _OfferDetailSheetState extends State<_OfferDetailSheet> {
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
-                    color: PandaColors.oliveDark,
+                    color: PandaColors.ink,
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 Row(
                   children: [
                     const Text(
@@ -1011,30 +1128,24 @@ class _OfferDetailSheetState extends State<_OfferDetailSheet> {
                 const SizedBox(height: 8),
                 TextField(
                   controller: _noteController,
-                  decoration: InputDecoration(
-                    hintText: 'Catatan untuk pemberi (misal: jam ambil)',
-                    filled: true,
-                    fillColor: Colors.white,
-                    isDense: true,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(11),
-                    ),
+                  decoration: const InputDecoration(
+                    labelText: 'Catatan untuk pemberi (opsional)',
+                    hintText: 'Misal: diambil pukul 19.30',
+                    border: OutlineInputBorder(),
                   ),
                 ),
                 const SizedBox(height: 14),
-                FilledButton.icon(
+                FilledButton(
                   onPressed: _submittingClaim ? null : _submitClaim,
-                  icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
-                  label: Text(
-                    _submittingClaim
-                        ? 'Memproses klaim...'
-                        : 'Klaim $_portionsToClaim Porsi Sekarang',
-                  ),
                   style: FilledButton.styleFrom(
                     backgroundColor: PandaColors.terracotta,
                     foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                    shape: const StadiumBorder(),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  child: Text(
+                    _submittingClaim
+                        ? 'Memproses klaim...'
+                        : 'Klaim $_portionsToClaim Porsi',
                   ),
                 ),
               ],
@@ -1042,9 +1153,9 @@ class _OfferDetailSheetState extends State<_OfferDetailSheet> {
               const Text(
                 'Riwayat Klaim',
                 style: TextStyle(
-                  fontSize: 13.5,
+                  fontSize: 14,
                   fontWeight: FontWeight.w700,
-                  color: PandaColors.oliveDark,
+                  color: PandaColors.ink,
                 ),
               ),
               const SizedBox(height: 8),
@@ -1062,39 +1173,32 @@ class _OfferDetailSheetState extends State<_OfferDetailSheet> {
               else if (_claims.isEmpty)
                 const Text(
                   'Belum ada yang mengklaim penawaran ini.',
-                  style: TextStyle(fontSize: 12, color: PandaColors.muted),
+                  style: TextStyle(fontSize: 13, color: PandaColors.muted),
                 )
               else
                 Column(
                   children: [
                     for (final claim in _claims)
                       Container(
-                        margin: const EdgeInsets.only(bottom: 6),
+                        margin: const EdgeInsets.only(bottom: 8),
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
-                          vertical: 9,
+                          vertical: 10,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: const Color(0xFFDCE2D2)),
+                          color: PandaColors.warmCard,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: PandaColors.line),
                         ),
                         child: Row(
                           children: [
                             Expanded(
                               child: Text(
                                 '@${claim.claimerUsername}${claim.note.isNotEmpty ? ' · "${claim.note}"' : ''}',
-                                style: const TextStyle(fontSize: 12),
+                                style: const TextStyle(fontSize: 12.5),
                               ),
                             ),
-                            Text(
-                              '${claim.portionsClaimed} porsi',
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                                color: PandaColors.oliveDark,
-                              ),
-                            ),
+                            _ItemTag('${claim.portionsClaimed} porsi'),
                           ],
                         ),
                       ),
@@ -1259,242 +1363,233 @@ class _CommunityOfferFormState extends State<_CommunityOfferForm> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 17),
-      padding: const EdgeInsets.fromLTRB(19, 22, 19, 20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(21),
-        border: Border.all(color: const Color(0xFFD1D3C5)),
-      ),
-      child: Form(
-        key: _formKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              widget.initialOffer == null
-                  ? 'Buat Penawaran Makanan'
-                  : 'Ubah Penawaran Makanan',
-              style: const TextStyle(
-                fontFamily: 'Gloock',
-                fontSize: 28,
-                height: 1.15,
-                color: PandaColors.ink,
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Lengkapi detail makanan agar penerima bisa segera mengklaim dan menjemputnya.',
-              style: TextStyle(fontSize: 12.5, color: PandaColors.muted),
-            ),
-            const SizedBox(height: 18),
-            TextFormField(
-              controller: _titleController,
-              decoration: _formDecoration('Nama makanan *', 'Contoh: Nasi Uduk'),
-              validator: (v) => v == null || v.trim().isEmpty
-                  ? 'Nama makanan wajib diisi.'
-                  : null,
-            ),
-            const SizedBox(height: 14),
-            DropdownButtonFormField<String>(
-              initialValue: _category,
-              decoration: _formDecoration('Kategori *', null),
-              items: _categories
-                  .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-                  .toList(),
-              onChanged: (v) {
-                if (v != null) setState(() => _category = v);
-              },
-            ),
-            const SizedBox(height: 14),
-            TextFormField(
-              controller: _portionsController,
-              keyboardType: TextInputType.number,
-              decoration: _formDecoration('Jumlah porsi *', 'Contoh: 3'),
-              validator: (v) {
-                final numVal = int.tryParse(v?.trim() ?? '');
-                if (numVal == null || numVal <= 0) {
-                  return 'Masukkan jumlah porsi minimal 1.';
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 14),
-            TextFormField(
-              controller: _descriptionController,
-              maxLines: 3,
-              decoration: _formDecoration(
-                'Deskripsi kondisi makanan *',
-                'Contoh: Baru dimasak sore ini, kemasan tertutup rapat',
-              ),
-              validator: (v) => v == null || v.trim().isEmpty
-                  ? 'Deskripsi kondisi makanan wajib diisi.'
-                  : null,
-            ),
-            const SizedBox(height: 14),
-            TextFormField(
-              controller: _locationController,
-              decoration: _formDecoration(
-                'Titik pengambilan *',
-                'Contoh: Lobi Asrama UI / Stasiun Pondok Cina',
-              ),
-              validator: (v) => v == null || v.trim().isEmpty
-                  ? 'Titik pengambilan wajib diisi.'
-                  : null,
-            ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Pin Lokasi di Peta (opsional)',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: PandaColors.oliveDark,
-                    ),
-                  ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: PandaColors.warmCard,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: PandaColors.line),
+        ),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                widget.initialOffer == null
+                    ? 'Buat Penawaran'
+                    : 'Ubah Penawaran',
+                style: const TextStyle(
+                  fontFamily: 'Gloock',
+                  fontSize: 28,
+                  height: 1.12,
+                  letterSpacing: -.45,
+                  color: PandaColors.ink,
                 ),
-                if (_pickedPoint != null)
-                  TextButton(
-                    onPressed: () => setState(() => _pickedPoint = null),
-                    style: TextButton.styleFrom(
-                      foregroundColor: PandaColors.terracottaDark,
-                      padding: EdgeInsets.zero,
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      textStyle: const TextStyle(
-                        fontSize: 11.5,
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Lengkapi detail makanan agar penerima bisa segera mengklaim dan menjemputnya.',
+                style: TextStyle(fontSize: 13, color: PandaColors.muted),
+              ),
+              const SizedBox(height: 18),
+              TextFormField(
+                controller: _titleController,
+                decoration: const InputDecoration(
+                  labelText: 'Nama makanan *',
+                  hintText: 'Contoh: Nasi Uduk',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (v) => v == null || v.trim().isEmpty
+                    ? 'Nama makanan wajib diisi.'
+                    : null,
+              ),
+              const SizedBox(height: 14),
+              DropdownButtonFormField<String>(
+                initialValue: _category,
+                decoration: const InputDecoration(
+                  labelText: 'Kategori *',
+                  border: OutlineInputBorder(),
+                ),
+                items: _categories
+                    .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setState(() => _category = v);
+                },
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _portionsController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Jumlah porsi *',
+                  hintText: 'Contoh: 3',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (v) {
+                  final numVal = int.tryParse(v?.trim() ?? '');
+                  if (numVal == null || numVal <= 0) {
+                    return 'Masukkan jumlah porsi minimal 1.';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _descriptionController,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Deskripsi kondisi makanan *',
+                  hintText: 'Contoh: Baru dimasak sore ini, kemasan rapat',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (v) => v == null || v.trim().isEmpty
+                    ? 'Deskripsi kondisi makanan wajib diisi.'
+                    : null,
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _locationController,
+                decoration: const InputDecoration(
+                  labelText: 'Titik pengambilan *',
+                  hintText: 'Contoh: Lobi Asrama UI / Stasiun Pondok Cina',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (v) => v == null || v.trim().isEmpty
+                    ? 'Titik pengambilan wajib diisi.'
+                    : null,
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Pin Lokasi di Peta (opsional)',
+                      style: TextStyle(
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
+                        color: PandaColors.ink,
                       ),
                     ),
-                    child: const Text('Hapus pin'),
                   ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: SizedBox(
-                height: 195,
-                child: FlutterMap(
-                  options: MapOptions(
-                    initialCenter: _pickedPoint ?? _defaultMapCenter,
-                    initialZoom: 15,
-                    onTap: (_, point) => setState(() => _pickedPoint = point),
-                  ),
-                  children: [
-                    TileLayer(
-                      urlTemplate:
-                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                      userAgentPackageName: 'com.pandacrumbs.mobile',
+                  if (_pickedPoint != null)
+                    TextButton(
+                      onPressed: () => setState(() => _pickedPoint = null),
+                      child: const Text('Hapus pin'),
                     ),
-                    if (_pickedPoint != null)
-                      MarkerLayer(
-                        markers: [
-                          Marker(
-                            point: _pickedPoint!,
-                            width: 40,
-                            height: 40,
-                            alignment: Alignment.topCenter,
-                            child: const Icon(
-                              Icons.location_pin,
-                              color: PandaColors.terracotta,
-                              size: 40,
+                ],
+              ),
+              const SizedBox(height: 6),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: SizedBox(
+                  height: 195,
+                  child: FlutterMap(
+                    options: MapOptions(
+                      initialCenter: _pickedPoint ?? _defaultMapCenter,
+                      initialZoom: 15,
+                      onTap: (_, point) => setState(() => _pickedPoint = point),
+                    ),
+                    children: [
+                      TileLayer(
+                        urlTemplate:
+                            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                        userAgentPackageName: 'com.pandacrumbs.mobile',
+                      ),
+                      if (_pickedPoint != null)
+                        MarkerLayer(
+                          markers: [
+                            Marker(
+                              point: _pickedPoint!,
+                              width: 40,
+                              height: 40,
+                              alignment: Alignment.topCenter,
+                              child: const Icon(
+                                Icons.location_pin,
+                                color: PandaColors.terracotta,
+                                size: 40,
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                  ],
+                          ],
+                        ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 5),
-            Text(
-              _pickedPoint != null
-                  ? 'Pin terpilih: ${_pickedPoint!.latitude.toStringAsFixed(6)}, ${_pickedPoint!.longitude.toStringAsFixed(6)}'
-                  : 'Ketuk area peta untuk memasang titik jemput.',
-              style: const TextStyle(fontSize: 11, color: PandaColors.muted),
-            ),
-            const SizedBox(height: 14),
-            TextFormField(
-              controller: _contactController,
-              decoration: _formDecoration(
-                'Kontak pemberi *',
-                'Contoh: WA 081234567890',
+              const SizedBox(height: 5),
+              Text(
+                _pickedPoint != null
+                    ? 'Pin terpilih: ${_pickedPoint!.latitude.toStringAsFixed(6)}, ${_pickedPoint!.longitude.toStringAsFixed(6)}'
+                    : 'Ketuk area peta untuk memasang titik jemput.',
+                style: const TextStyle(fontSize: 12, color: PandaColors.muted),
               ),
-              validator: (v) =>
-                  v == null || v.trim().isEmpty ? 'Kontak wajib diisi.' : null,
-            ),
-            const SizedBox(height: 14),
-            InkWell(
-              onTap: _pickDeadline,
-              borderRadius: BorderRadius.circular(11),
-              child: InputDecorator(
-                decoration: _formDecoration('Batas waktu pengambilan *', null),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        _formatDateTime(_deadline),
-                        style: const TextStyle(fontSize: 13),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _contactController,
+                decoration: const InputDecoration(
+                  labelText: 'Kontak pemberi *',
+                  hintText: 'Contoh: WA 081234567890',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (v) =>
+                    v == null || v.trim().isEmpty ? 'Kontak wajib diisi.' : null,
+              ),
+              const SizedBox(height: 14),
+              InkWell(
+                onTap: _pickDeadline,
+                child: InputDecorator(
+                  decoration: const InputDecoration(
+                    labelText: 'Batas waktu pengambilan *',
+                    border: OutlineInputBorder(),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _formatDateTime(_deadline),
+                          style: const TextStyle(fontSize: 14),
+                        ),
+                      ),
+                      const Icon(Icons.event_available_outlined, size: 20),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  TextButton(
+                    onPressed: _saving ? null : widget.onCancel,
+                    child: const Text('Batal'),
+                  ),
+                  const Spacer(),
+                  FilledButton(
+                    onPressed: _saving ? null : _submit,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: PandaColors.terracotta,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 12,
                       ),
                     ),
-                    const Icon(Icons.event_available_outlined, size: 18),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 22),
-            Row(
-              children: [
-                OutlinedButton(
-                  onPressed: _saving ? null : widget.onCancel,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: PandaColors.oliveDark,
-                    side: const BorderSide(color: Color(0xFF9AA78A)),
-                    shape: const StadiumBorder(),
-                  ),
-                  child: const Text('Batal'),
-                ),
-                const Spacer(),
-                FilledButton.icon(
-                  onPressed: _saving ? null : _submit,
-                  icon: const Icon(Icons.check_rounded, size: 17),
-                  label: Text(
-                    _saving
-                        ? 'Menyimpan...'
-                        : (widget.initialOffer == null
-                              ? 'Bagikan penawaran'
-                              : 'Simpan perubahan'),
-                  ),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: PandaColors.terracotta,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 12,
+                    child: Text(
+                      _saving
+                          ? 'Menyimpan...'
+                          : (widget.initialOffer == null
+                                ? 'Bagikan penawaran'
+                                : 'Simpan perubahan'),
                     ),
-                    shape: const StadiumBorder(),
                   ),
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
       ),
-    );
-  }
-
-  InputDecoration _formDecoration(String label, String? hint) {
-    return InputDecoration(
-      labelText: label,
-      hintText: hint,
-      filled: true,
-      fillColor: PandaColors.paper,
-      isDense: true,
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(11)),
     );
   }
 }
