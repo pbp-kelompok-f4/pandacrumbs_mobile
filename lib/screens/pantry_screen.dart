@@ -110,8 +110,28 @@ class _PantryScreenState extends State<PantryScreen> {
     if (!await ensureRecipeLogin(context, widget.api) || !mounted) return;
     final saved = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(
-        builder: (_) => PantryItemFormScreen(api: widget.api, item: item),
+      PageRouteBuilder<bool>(
+        transitionDuration: const Duration(milliseconds: 300),
+        reverseTransitionDuration: const Duration(milliseconds: 240),
+        pageBuilder: (_, _, _) =>
+            PantryItemFormScreen(api: widget.api, item: item),
+        transitionsBuilder: (_, animation, _, child) {
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+            reverseCurve: Curves.easeInCubic,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0.06, 0),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            ),
+          );
+        },
       ),
     );
     if (saved == true && mounted) await _load();

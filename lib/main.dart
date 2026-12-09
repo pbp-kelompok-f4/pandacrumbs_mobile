@@ -99,9 +99,39 @@ class CheckpointHome extends StatefulWidget {
 
 class _CheckpointHomeState extends State<CheckpointHome> {
   int _selectedIndex = 0;
+  bool _habitVisited = false;
   RecipeApi get _api => widget.api;
 
-  void _selectTab(int index) => setState(() => _selectedIndex = index);
+  void _selectTab(int index) => setState(() {
+    _selectedIndex = index;
+    if (index == 4) _habitVisited = true;
+  });
+
+  Widget _transitionPage(int index, Widget page) {
+    final active = index == _selectedIndex;
+    final offset = active
+        ? Offset.zero
+        : Offset(index < _selectedIndex ? -0.035 : 0.035, 0);
+    return Positioned.fill(
+      child: IgnorePointer(
+        ignoring: !active,
+        child: ExcludeSemantics(
+          excluding: !active,
+          child: AnimatedOpacity(
+            opacity: active ? 1 : 0,
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOut,
+            child: AnimatedSlide(
+              offset: offset,
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+              child: TickerMode(enabled: active, child: page),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   void _openProfile() {
     FocusManager.instance.primaryFocus?.unfocus();
@@ -121,7 +151,7 @@ class _CheckpointHomeState extends State<CheckpointHome> {
 
   @override
   Widget build(BuildContext context) {
-    final tabs = [
+    final pages = <Widget>[
       PantryScreen(api: _api),
       RecipeScreen(api: _api),
       WasteAuditScreen(
@@ -130,7 +160,7 @@ class _CheckpointHomeState extends State<CheckpointHome> {
         onProfileTap: _openProfile,
       ),
       const CommunityScreen(),
-      if (_selectedIndex == 4)
+      if (_habitVisited)
         ListenableBuilder(
           listenable: _api,
           builder: (_, _) => HabitScreen(
@@ -147,12 +177,13 @@ class _CheckpointHomeState extends State<CheckpointHome> {
           ? null
           : PandaAppBar(onProfileTap: _openProfile),
       body: PandaModuleBackdrop(
-        child: IndexedStack(
-          index: _selectedIndex,
-          children: [
-            for (final (index, tab) in tabs.indexed)
-              TickerMode(enabled: index == _selectedIndex, child: tab),
-          ],
+        child: ClipRect(
+          child: Stack(
+            children: [
+              for (final (index, page) in pages.indexed)
+                _transitionPage(index, page),
+            ],
+          ),
         ),
       ),
       bottomNavigationBar: PandaBottomNavigation(

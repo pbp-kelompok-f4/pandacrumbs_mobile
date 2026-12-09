@@ -190,7 +190,6 @@ class _PantryItemFormScreenState extends State<PantryItemFormScreen> {
         labelText: label,
         hintText: 'DD/MM/YYYY',
         suffixIcon: const Icon(Icons.calendar_today_outlined, size: 19),
-        border: const OutlineInputBorder(),
       ),
       validator: (value) =>
           value == null || value.isEmpty ? 'Pilih tanggal.' : null,
@@ -207,197 +206,232 @@ class _PantryItemFormScreenState extends State<PantryItemFormScreen> {
           widget.item == null ? 'Tambah bahan makanan' : 'Ubah bahan',
         ),
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 620),
-          child: Form(
-            key: _form,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-              children: [
-                Text(
-                  widget.item == null
-                      ? 'Lengkapi informasi bahan yang disimpan.'
-                      : 'Perbarui informasi bahan di pantry.',
-                  style: const TextStyle(
-                    color: PandaColors.muted,
-                    height: 1.45,
+      body: Theme(
+        data: Theme.of(context).copyWith(
+          inputDecorationTheme: const InputDecorationTheme(
+            filled: true,
+            fillColor: PandaColors.warmCard,
+            contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.all(Radius.circular(14)),
+              borderSide: BorderSide.none,
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.all(Radius.circular(14)),
+              borderSide: BorderSide.none,
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.all(Radius.circular(14)),
+              borderSide: BorderSide.none,
+            ),
+            disabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.all(Radius.circular(14)),
+              borderSide: BorderSide.none,
+            ),
+            errorBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.all(Radius.circular(14)),
+              borderSide: BorderSide.none,
+            ),
+            focusedErrorBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.all(Radius.circular(14)),
+              borderSide: BorderSide.none,
+            ),
+          ),
+        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 620),
+            child: Form(
+              key: _form,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+                children: [
+                  Text(
+                    widget.item == null
+                        ? 'Lengkapi informasi bahan yang disimpan.'
+                        : 'Perbarui informasi bahan di pantry.',
+                    style: const TextStyle(
+                      color: PandaColors.muted,
+                      height: 1.45,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 22),
-                TextFormField(
-                  controller: _product,
-                  readOnly: true,
-                  enabled: !_busy,
-                  onTap: _pickProduct,
-                  decoration: const InputDecoration(
-                    labelText: 'Cari Produk',
-                    hintText: 'Nama Produk',
-                    suffixIcon: Icon(Icons.search),
-                    border: OutlineInputBorder(),
+                  const SizedBox(height: 22),
+                  TextFormField(
+                    controller: _product,
+                    readOnly: true,
+                    enabled: !_busy,
+                    onTap: _pickProduct,
+                    decoration: const InputDecoration(
+                      labelText: 'Cari Produk',
+                      hintText: 'Nama Produk',
+                      suffixIcon: Icon(Icons.search),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _name,
-                  enabled: !_busy,
-                  minLines: 2,
-                  maxLines: 3,
-                  maxLength: 120,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
-                    labelText: 'Nama Bahan Makanan',
-                    hintText: 'Contoh: Bayam segar',
-                    alignLabelWithHint: true,
-                    border: OutlineInputBorder(),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _name,
+                    enabled: !_busy,
+                    minLines: 2,
+                    maxLines: 3,
+                    maxLength: 120,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: const InputDecoration(
+                      labelText: 'Nama Bahan Makanan',
+                      hintText: 'Contoh: Bayam segar',
+                      alignLabelWithHint: true,
+                    ),
+                    validator: (value) => value == null || value.trim().isEmpty
+                        ? 'Nama bahan wajib diisi.'
+                        : null,
                   ),
-                  validator: (value) => value == null || value.trim().isEmpty
-                      ? 'Nama bahan wajib diisi.'
-                      : null,
-                ),
-                const SizedBox(height: 4),
-                TextFormField(
-                  controller: _barcode,
-                  enabled: !_busy,
-                  keyboardType: TextInputType.number,
-                  maxLength: 80,
-                  decoration: const InputDecoration(
-                    labelText: 'Barcode (opsional)',
-                    hintText: 'Contoh: 8991234567890',
-                    border: OutlineInputBorder(),
+                  const SizedBox(height: 4),
+                  TextFormField(
+                    controller: _barcode,
+                    enabled: !_busy,
+                    keyboardType: TextInputType.number,
+                    maxLength: 80,
+                    decoration: const InputDecoration(
+                      labelText: 'Barcode (opsional)',
+                      hintText: 'Contoh: 8991234567890',
+                    ),
                   ),
-                ),
-                const SizedBox(height: 4),
-                TextFormField(
-                  controller: _imageUrl,
-                  enabled: !_busy,
-                  keyboardType: TextInputType.url,
-                  textCapitalization: TextCapitalization.none,
-                  maxLength: 500,
-                  decoration: const InputDecoration(
-                    labelText: 'URL foto (opsional)',
-                    hintText: 'https://contoh.com/foto-makanan.jpg',
-                    border: OutlineInputBorder(),
+                  const SizedBox(height: 4),
+                  TextFormField(
+                    controller: _imageUrl,
+                    enabled: !_busy,
+                    keyboardType: TextInputType.url,
+                    textCapitalization: TextCapitalization.none,
+                    maxLength: 500,
+                    decoration: const InputDecoration(
+                      labelText: 'URL foto (opsional)',
+                      hintText: 'https://contoh.com/foto-makanan.jpg',
+                    ),
+                    validator: (value) {
+                      final text = (value ?? '').trim();
+                      if (text.isEmpty) return null;
+                      final uri = Uri.tryParse(text);
+                      if (uri == null ||
+                          !{
+                            'http',
+                            'https',
+                          }.contains(uri.scheme.toLowerCase()) ||
+                          uri.host.isEmpty) {
+                        return 'Masukkan URL foto HTTP atau HTTPS yang valid.';
+                      }
+                      return null;
+                    },
                   ),
-                  validator: (value) {
-                    final text = (value ?? '').trim();
-                    if (text.isEmpty) return null;
-                    final uri = Uri.tryParse(text);
-                    if (uri == null ||
-                        !{'http', 'https'}.contains(uri.scheme.toLowerCase()) ||
-                        uri.host.isEmpty) {
-                      return 'Masukkan URL foto HTTP atau HTTPS yang valid.';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 4),
-                DropdownButtonFormField<String>(
-                  isExpanded: true,
-                  initialValue: _category,
-                  decoration: const InputDecoration(
-                    labelText: 'Jenis Makanan',
-                    border: OutlineInputBorder(),
-                  ),
-                  items: [
-                    for (final category in _categories)
-                      DropdownMenuItem(value: category, child: Text(category)),
-                  ],
-                  onChanged: _busy
-                      ? null
-                      : (value) =>
-                            setState(() => _category = value ?? _category),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      flex: 3,
-                      child: TextFormField(
-                        controller: _quantity,
-                        enabled: !_busy,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Jumlah Stok',
-                          hintText: 'Contoh: 2',
-                          border: OutlineInputBorder(),
+                  const SizedBox(height: 4),
+                  DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    initialValue: _category,
+                    decoration: const InputDecoration(
+                      labelText: 'Jenis Makanan',
+                    ),
+                    items: [
+                      for (final category in _categories)
+                        DropdownMenuItem(
+                          value: category,
+                          child: Text(category),
                         ),
-                        validator: (value) {
-                          final quantity = int.tryParse((value ?? '').trim());
-                          return quantity == null || quantity <= 0
-                              ? 'Masukkan jumlah yang valid.'
-                              : null;
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      flex: 2,
-                      child: DropdownButtonFormField<String>(
-                        isExpanded: true,
-                        initialValue: _unit,
-                        decoration: const InputDecoration(
-                          labelText: 'Satuan',
-                          border: OutlineInputBorder(),
+                    ],
+                    onChanged: _busy
+                        ? null
+                        : (value) =>
+                              setState(() => _category = value ?? _category),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        flex: 3,
+                        child: TextFormField(
+                          controller: _quantity,
+                          enabled: !_busy,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Jumlah Stok',
+                            hintText: 'Contoh: 2',
+                          ),
+                          validator: (value) {
+                            final quantity = int.tryParse((value ?? '').trim());
+                            return quantity == null || quantity <= 0
+                                ? 'Masukkan jumlah yang valid.'
+                                : null;
+                          },
                         ),
-                        items: [
-                          for (final unit in _units)
-                            DropdownMenuItem(value: unit, child: Text(unit)),
-                        ],
-                        onChanged: _busy
-                            ? null
-                            : (value) => setState(() => _unit = value ?? _unit),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        flex: 2,
+                        child: DropdownButtonFormField<String>(
+                          isExpanded: true,
+                          initialValue: _unit,
+                          decoration: const InputDecoration(
+                            labelText: 'Satuan',
+                          ),
+                          items: [
+                            for (final unit in _units)
+                              DropdownMenuItem(value: unit, child: Text(unit)),
+                          ],
+                          onChanged: _busy
+                              ? null
+                              : (value) =>
+                                    setState(() => _unit = value ?? _unit),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    initialValue: _location,
+                    decoration: const InputDecoration(
+                      labelText: 'Lokasi Penyimpanan',
+                    ),
+                    items: [
+                      for (final location in _locations)
+                        DropdownMenuItem(
+                          value: location,
+                          child: Text(location),
+                        ),
+                    ],
+                    onChanged: _busy
+                        ? null
+                        : (value) =>
+                              setState(() => _location = value ?? _location),
+                  ),
+                  const SizedBox(height: 16),
+                  _dateField(
+                    'Tanggal Kedaluwarsa',
+                    _expiry,
+                    () => _pickDate(expiryDate: true),
+                  ),
+                  _dateField(
+                    'Tanggal Masuk Penyimpanan',
+                    _added,
+                    () => _pickDate(expiryDate: false),
+                  ),
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 14),
+                      child: Text(
+                        _error!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                DropdownButtonFormField<String>(
-                  isExpanded: true,
-                  initialValue: _location,
-                  decoration: const InputDecoration(
-                    labelText: 'Lokasi Penyimpanan',
-                    border: OutlineInputBorder(),
-                  ),
-                  items: [
-                    for (final location in _locations)
-                      DropdownMenuItem(value: location, child: Text(location)),
-                  ],
-                  onChanged: _busy
-                      ? null
-                      : (value) =>
-                            setState(() => _location = value ?? _location),
-                ),
-                const SizedBox(height: 16),
-                _dateField(
-                  'Tanggal Kedaluwarsa',
-                  _expiry,
-                  () => _pickDate(expiryDate: true),
-                ),
-                _dateField(
-                  'Tanggal Masuk Penyimpanan',
-                  _added,
-                  () => _pickDate(expiryDate: false),
-                ),
-                if (_error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 14),
-                    child: Text(
-                      _error!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
+                  FilledButton(
+                    onPressed: _busy ? null : _save,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(50),
                     ),
+                    child: Text(_busy ? 'Menyimpan…' : 'Simpan bahan makanan'),
                   ),
-                FilledButton(
-                  onPressed: _busy ? null : _save,
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(50),
-                  ),
-                  child: Text(_busy ? 'Menyimpan…' : 'Simpan bahan makanan'),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

@@ -163,7 +163,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Leftover Recipe'), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.person_outline_rounded));
+    await tester.tap(find.text('Waste Audit').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('Food Waste Audit').hitTestable(), findsOneWidget);
+
+    final profileButton = find
+        .byIcon(Icons.person_outline_rounded)
+        .hitTestable();
+    expect(profileButton, findsOneWidget);
+    await tester.tap(profileButton);
     await tester.pumpAndSettle();
     expect(find.text('Profilku'), findsOneWidget);
     final settings = find.text('Pengaturan akun');
