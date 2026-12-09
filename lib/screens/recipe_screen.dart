@@ -4,6 +4,7 @@ import '../models/recipe.dart';
 import '../services/recipe_api.dart';
 import '../theme/panda_theme.dart';
 import '../widgets/panda_chrome.dart';
+import '../widgets/recipe_banner.dart';
 import '../widgets/recipe_image.dart';
 import 'account_screen.dart';
 import 'recipe_detail_screen.dart';
@@ -37,7 +38,8 @@ class _RecipeScreenState extends State<RecipeScreen> {
 
   void _sessionChanged() {
     if (!mounted ||
-        (_loggedIn == widget.api.loggedIn && _username == widget.api.username)) {
+        (_loggedIn == widget.api.loggedIn &&
+            _username == widget.api.username)) {
       return;
     }
     _loggedIn = widget.api.loggedIn;
@@ -118,28 +120,46 @@ class _RecipeScreenState extends State<RecipeScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => PandaPageBackdrop(
+  Widget build(BuildContext context) => ColoredBox(
+    color: PandaColors.paper,
     child: RefreshIndicator(
       onRefresh: _load,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.only(bottom: 24),
         children: [
-          const PandaPageHeading(
-            title: 'Leftover Recipe',
-            subtitle: 'Olah bahan yang ada. Bagikan resep, kurangi sisa.',
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                FilledButton.icon(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              const PandaPageHeading(
+                title: 'Leftover Recipe',
+                bottomSpacing: 8,
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 6,
+                ),
+                child: FilledButton.icon(
                   onPressed: _create,
                   icon: const Icon(Icons.add),
                   label: const Text('Tambah resep'),
                 ),
-                const SizedBox(height: 16),
+              ),
+            ],
+          ),
+          Container(
+            margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: PandaColors.warmCard,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: PandaColors.line),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 TextField(
                   key: const Key('recipe-search'),
                   controller: _search,
@@ -148,6 +168,7 @@ class _RecipeScreenState extends State<RecipeScreen> {
                   onSubmitted: (_) => _load(),
                   decoration: const InputDecoration(
                     labelText: 'Cari judul atau bahan',
+                    counterText: '',
                     prefixIcon: Icon(Icons.search),
                     border: OutlineInputBorder(),
                   ),
@@ -160,6 +181,8 @@ class _RecipeScreenState extends State<RecipeScreen> {
                   onSubmitted: (_) => _load(),
                   decoration: const InputDecoration(
                     labelText: 'Bahan tersedia (pisahkan koma)',
+                    counterText: '',
+                    helperMaxLines: 2,
                     helperText: 'Semua bahan harus cocok, maksimal 12 bahan.',
                     border: OutlineInputBorder(),
                   ),
@@ -204,45 +227,33 @@ class _RecipeScreenState extends State<RecipeScreen> {
                       ),
                   ],
                 ),
-                const SizedBox(height: 20),
-                if (_loading)
-                  const Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Center(child: CircularProgressIndicator()),
-                  )
-                else if (_error != null)
-                  Column(
-                    children: [
-                      Text(_error!),
-                      const SizedBox(height: 12),
-                      FilledButton(
-                        onPressed: _load,
-                        child: const Text('Coba lagi'),
-                      ),
-                    ],
-                  )
-                else if (_recipes.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text(
-                      'Belum ada resep yang cocok.',
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
               ],
             ),
           ),
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_error != null)
+            Column(
+              children: [
+                Text(_error!),
+                const SizedBox(height: 12),
+                FilledButton(onPressed: _load, child: const Text('Coba lagi')),
+              ],
+            )
+          else if (_recipes.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                'Belum ada resep yang cocok.',
+                textAlign: TextAlign.center,
+              ),
+            ),
           if (!_loading && _error == null)
             for (final recipe in _recipes)
-              _RecipeCard(
-                category: '${recipe.portions} PORSI',
-                title: recipe.title,
-                ingredients: recipe.ingredientLines.join(' · '),
-                author: 'Oleh ${recipe.authorName}',
-                minutes: recipe.minutes,
-                art: RecipeImage(url: recipe.imageUrl),
-                onOpen: () => _open(recipe),
-              ),
+              _RecipeCard(recipe: recipe, onOpen: () => _open(recipe)),
         ],
       ),
     ),
@@ -250,170 +261,65 @@ class _RecipeScreenState extends State<RecipeScreen> {
 }
 
 class _RecipeCard extends StatelessWidget {
-  const _RecipeCard({
-    required this.category,
-    required this.title,
-    required this.ingredients,
-    required this.author,
-    required this.art,
-    required this.onOpen,
-    required this.minutes,
-  });
+  const _RecipeCard({required this.recipe, required this.onOpen});
 
-  final int minutes;
-  final String category;
-  final String title;
-  final String ingredients;
-  final String author;
-  final Widget art;
+  final Recipe recipe;
   final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 18),
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(28),
-        boxShadow: [
-          BoxShadow(
-            color: PandaColors.ink.withValues(alpha: .18),
-            blurRadius: 9,
-            offset: const Offset(0, 5),
-          ),
-        ],
+        color: PandaColors.paper,
+        border: Border.all(color: PandaColors.line),
+        borderRadius: BorderRadius.circular(20),
       ),
-      clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            height: 178,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                const ColoredBox(color: PandaColors.sagePale),
-                art,
-                Positioned(
-                  right: 12,
-                  bottom: 12,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFFEFB),
-                      borderRadius: BorderRadius.circular(7),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0x22000000),
-                          blurRadius: 4,
-                          offset: Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                    child: Text(
-                      '$minutes menit',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
+          RecipeBanner(recipe: recipe),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Center(
+              child: ClipOval(
+                child: SizedBox.square(
+                  dimension: 128,
+                  child: RecipeImage(url: recipe.imageUrl),
                 ),
-              ],
+              ),
             ),
           ),
           Container(
-            padding: const EdgeInsets.fromLTRB(19, 16, 16, 14),
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [Color(0xFFD9DFBE), Color(0xFFDF805B)],
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-              ),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: PandaColors.dustyPink,
+              borderRadius: BorderRadius.circular(16),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  category,
-                  style: const TextStyle(
-                    color: PandaColors.olive,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: .4,
-                  ),
-                ),
-                const SizedBox(height: 7),
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontFamily: 'Poppins',
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: PandaColors.ink,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFE7E6DA),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    ingredients,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Color(0xFF74766C),
-                      fontSize: 10.5,
-                      height: 1.2,
-                    ),
-                  ),
-                ),
-                const Padding(
-                  padding: EdgeInsets.only(top: 12, bottom: 10),
-                  child: Divider(height: 1, color: Color(0x66FFFFFF)),
-                ),
-                Row(
+                Wrap(
+                  spacing: 12,
                   children: [
-                    Expanded(
-                      child: Text(
-                        author,
-                        style: const TextStyle(
-                          fontSize: 10.5,
-                          color: PandaColors.ink,
-                        ),
-                      ),
-                    ),
-                    Material(
-                      color: PandaColors.terracotta,
-                      borderRadius: BorderRadius.circular(18),
-                      child: InkWell(
-                        onTap: onOpen,
-                        borderRadius: BorderRadius.circular(18),
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 7,
-                          ),
-                          child: Text(
-                            'Lihat resep',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+                    Text('${recipe.minutes} menit'),
+                    Text('${recipe.portions} porsi'),
                   ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  recipe.ingredientLines.join(' · '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const Divider(),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: FilledButton(
+                    onPressed: onOpen,
+                    child: const Text('Lihat resep'),
+                  ),
                 ),
               ],
             ),

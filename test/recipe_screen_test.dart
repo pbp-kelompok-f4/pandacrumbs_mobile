@@ -5,6 +5,8 @@ import 'package:pandacrumbs_mobile/screens/recipe_screen.dart';
 import 'package:pandacrumbs_mobile/services/recipe_api.dart';
 import 'package:pandacrumbs_mobile/theme/panda_theme.dart';
 
+import 'package:pandacrumbs_mobile/widgets/recipe_image.dart';
+
 import 'recipe_api_test.dart' show recipeJson, MemoryCookies;
 
 class RecipeServer extends RecipeApi {
@@ -84,6 +86,33 @@ Future<void> openRecipes(WidgetTester tester, RecipeServer api) async {
 }
 
 void main() {
+  testWidgets(
+    'narrow catalog keeps the recipe title above the image and opens details',
+    (tester) async {
+      final api = RecipeServer();
+      const title = 'Sup sayuran dengan tahu dan sisa nasi semalam';
+      api.rows.first['title'] = title;
+      await openRecipes(tester, api);
+      tester.view.physicalSize = const Size(320, 640);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text(title));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getBottomLeft(find.text(title)).dy,
+        lessThan(tester.getTopLeft(find.byType(RecipeImage)).dy),
+      );
+      await tester.ensureVisible(find.text('Lihat resep'));
+      await tester.tap(find.text('Lihat resep'));
+      await tester.pumpAndSettle();
+      expect(find.text('Detail resep'), findsOneWidget);
+      expect(
+        tester.getBottomLeft(find.text(title)).dy,
+        lessThan(tester.getTopLeft(find.byType(RecipeImage)).dy),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('live list opens actual details and bookmark updates saved tab', (
     tester,
   ) async {

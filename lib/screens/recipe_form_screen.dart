@@ -72,11 +72,12 @@ class _RecipeFormScreenState extends State<RecipeFormScreen> {
   }
 
   Future<void> _pickProduct() async {
-    final name = await Navigator.push<String>(
+    final product = await Navigator.push<Map<String, dynamic>>(
       context,
       MaterialPageRoute(builder: (_) => RecipeProductPicker(api: widget.api)),
     );
-    if (name == null || !mounted) return;
+    final name = product?['name']?.toString().trim() ?? '';
+    if (name.isEmpty || !mounted) return;
     final existing = _fields['ingredients']!.text.trimRight();
     _fields['ingredients']!.text =
         '${existing.isEmpty ? '' : '$existing\n'}$name';
