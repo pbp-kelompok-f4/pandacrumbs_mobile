@@ -22,9 +22,10 @@ Dengan menghubungkan proses penyimpanan, pemanfaatan, pencatatan, berbagi dan pe
 
 ## Tautan Proyek:
 
-- [APK]: 
+- [APK] https://app.bitrise.io/app/1e9461f9-4887-45ab-9783-d38f92d3f215/installable-artifacts/5e8e5cc344f01ac3/public-install-page/9f763a5a505e8823122e17eb053d4cd2
 - [Desain Figma] https://www.figma.com/design/2iKWKXaQK0sTRMc11aJH2J/PandaCrumbs-Design?node-id=267-4180&p=f&t=kKFXMHjoVoIzirox-0
-- [Video Demo] https://drive.google.com/file/d/1E2Odd4bVItdxce3peS15efeXUt7uyw_4/view?usp=sharing
+- [Video Promosi] https://drive.google.com/file/d/1E2Odd4bVItdxce3peS15efeXUt7uyw_4/view?usp=sharing
+- [GitHub Repo] https://github.com/pbp-kelompok-f4/pandacrumbs_mobile
 
 ## Daftar Modul Rencana:
 
